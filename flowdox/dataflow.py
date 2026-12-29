@@ -12,6 +12,7 @@ Why:
 Limits: an arrow is only as right as the docstring it comes from. arrows_in_code() compares it with the code.
 """
 import ast
+import copy
 import heapq
 import re
 from fnmatch import fnmatch
@@ -64,6 +65,14 @@ def reads(doc: str) -> str:
     return "\n".join(out)
 
 
+def borrowed(p, a, names) -> list:
+    """List names of a script as functions, each with its one-liner, and constants."""
+    own = p.functions(a)
+    parts = [("Functions", [[q + "()", p.line(a, q)[0]] for q in sorted(names) if q in own]),
+             ("Constants", [[", ".join(sorted(names - set(own))), ""]] if names - set(own) else [])]
+    return [(t, rows) for t, rows in parts if rows]
+
+
 class DataFlow:
     """The scripts of a project in rows and columns, with the arrows between them."""
 
@@ -85,6 +94,37 @@ class DataFlow:
         for f in self.row:
             self.read(f)
         self.level = self.levels()
+        self.key = ""                                                  # keeps the hover texts of two views apart
+
+    def ends(self) -> list:
+        """List the scripts whose results no other script reads."""
+        return [f for f in self.row if f not in {a for a, _ in self.arrows}]
+
+    def part(self, end, key, chain):
+        """Give the same data flow with only what leads to one script. chain(script) collects what a script imports."""
+        seen, todo = {end}, [end]
+        while todo:
+            f = todo.pop()
+            new = {a for a, b in self.arrows if b == f} - seen
+            seen |= new
+            todo += new
+        d = copy.copy(self)
+        d.key, d.row = key, {f: k for f, k in self.row.items() if f in seen}
+        d.level = {f: n for f, n in self.level.items() if f in seen}
+        d.arrows = [(a, b) for a, b in self.arrows if b in seen]
+        d.source = self.source if SOURCE in seen else ""
+        d.topics = [t for t in self.topics if any(self.group[f] == t for f in d.row)]
+        used = set().union(*(chain(f) for f in d.row))
+        d.helpers = [f for f in self.helpers if f in used]
+        return d
+
+    def more(self, _f) -> list:
+        """A script needs no addition to its hover text."""
+        return []
+
+    def lends(self) -> list:
+        """List what scripts take from the code of another step without an arrow, as (place, text)."""
+        return [(f"{b}:1", f"{', '.join(sorted(n))} from {a}") for b in self.row for a, n in self.p.taken(b).items() if a in self.row and (a, b) not in self.arrows]
 
     def row_of(self, rel):
         """Find the row of a script: the one its folder ends with, the longest name first."""
@@ -176,7 +216,6 @@ class DataFlow:
         else:
             data = [(n, self.about(a, n)) for n, bs in self.saved(a).items() if set(bs) & set(targets)]
         names = {n for b in targets for n in p.taken(b).get(a, ())} if a else set()
-        own = p.functions(a) if a else {}
         seen, todo = set(), [(f, q) for b in targets for f, qs in p.taken(b).items() if a and f != a for q in qs if q in p.functions(f)]
         while todo:                                                    # follow the calls of borrowed functions until they reach a
             f, q = todo.pop()
@@ -188,9 +227,7 @@ class DataFlow:
                     names.add(k)
                 else:
                     todo.append((g, k))
-        parts = [("Data", files(data)), ("Functions", [[q + "()", p.line(a, q)[0]] for q in sorted(names) if q in own]),
-                 ("Constants", [[", ".join(sorted(names - set(own))), ""]] if names - set(own) else [])]
-        return [(t, rows) for t, rows in parts if rows]
+        return ([("Data", files(data))] if data else []) + (borrowed(p, a, names) if a else [])
 
     def label(self, k) -> tuple[str, str]:
         """Give the description of a row and its state: the text in the settings, else the docstring of its folder."""
@@ -449,21 +486,35 @@ def short(rel, size=20) -> list:
     return out
 
 
+def name_boxes(d) -> dict:
+    """Give the text of every box. Scripts of the same name also show the first folder that tells them apart."""
+    out = {f: short(f) for f in [*d.row, *d.helpers]}
+    for f in out:
+        twins = [g.split("/") for g in out if g != f and Path(g).name == Path(f).name]
+        if twins:
+            own = f.split("/")[:-1]
+            differs = next((x for i, x in enumerate(own) if all(g[i:i + 1] != [x] for g in twins)), own[-1] if own else "main folder")
+            out[f] = [*out[f], f"({differs if len(differs) < 21 else differs[:19] + chr(8230)})"]
+    return out
+
+
 def place(d, room, gap):
     """Place all boxes and lines with some room between the rows and gap between the boxes. Gives None when a line finds no way."""
-    names = {f: short(f) for f in d.p.review}
-    bw = max(12, ceil((max(len(t) for v in names.values() for t in v) * 6.9 + 14) / G))
+    names = name_boxes(d)
+    enter = max((len({a for a, x in d.arrows if x == b}) for b in d.row), default=0)
+    bw = max(12, enter + 2, ceil((max(len(t) for v in names.values() for t in v) * 6.9 + 14) / G))
     bh = max(3, ceil((max(len(v) for v in names.values()) * 15 + 8) / G))
     slot, width = slots(d)
-    start = ceil(max(len(t) for t in ("SHARED CODE", *(tag(d, k) for k in range(len(d.rows))))) * 9 / G) + 3
+    named = any(d.rows)
+    start = 1 if not named else ceil(max(len(t) for t in ("SHARED CODE", *(tag(d, k) for k in range(len(d.rows))))) * 9 / G) + 3
     left, x = {}, start
     for t in d.topics:
         left[t] = x
         x += width[t] * (bw + gap) + 1
     right = x
     title = {t: wrap(d.short.get(t, t), max(8, int((width[t] * (bw + gap) - gap) * G / 8.8))) for t in d.topics}
-    rule = 15 + 17 * max(len(v) for v in title.values())
-    y = ceil(rule / G) + 2
+    rule = 15 + 17 * max(map(len, title.values()))
+    y = ceil(rule / G) + 2 if named else 2
     tops, bands, last = {}, [], max(d.level.values())
     saves = {f: v for f in d.row if (v := d.saved(f))}
     extra = {n: 4 * any(d.level[f] == n for f in saves) for n in range(last + 1)}          # room for the boxes with saved files
@@ -503,11 +554,12 @@ def place(d, room, gap):
 
 def arrange(d):
     """Place everything, with more room each time a line finds no way."""
-    for more in range(12):
-        out = place(d, 5 + more, 3 + more // 2)
+    for more in range(14):
+        extra = more if more < 6 else round(6 * 1.5 ** (more - 5))      # a little at first, then fast, for large projects
+        out = place(d, 5 + extra, 3 + extra // 2)
         if out:
             return out
-    raise SystemExit("the data flow has too many arrows to draw them without overlap")
+    raise SystemExit("the pipeline has too many arrows to draw them without overlap")
 
 
 def text_at(x, y, t, cls, anchor="start"):
@@ -523,10 +575,11 @@ def dataflow_sheet(d, link) -> str:
     def label(key, x, y, w, h, *texts):
         """Make an area with a label that shows its description when the mouse is on it."""
         return f'<g class="lbl" data-k="{esc(key)}"><rect x="{x}" y="{y}" width="{w}" height="{h}" fill="transparent"/>{"".join(texts)}</g>'
-    for name, key, y0, y1 in bands:
+    named = any(d.rows)
+    for name, key, y0, y1 in bands if named else ():
         svg += f'<rect class="band" x="{G / 2}" y="{(y0 - 1) * G}" width="{total - G}" height="{(y1 - y0 + 2) * G}"/>'
         svg += label(key, G / 2, (y0 - 1) * G, (start - 1) * G, (y1 - y0 + 2) * G, text_at(G * 1.5, y0 * G + bh * G / 2 + 4.5, name, "row"))
-    for t in d.topics:
+    for t in d.topics if named else ():
         a, b = left[t] * G, (left[t] + width[t] * (bw + gap) - gap) * G
         svg += label(f"label:column:{t}", a, 0, b - a, rule, *(text_at((a + b) / 2, rule - 8 - 17 * (len(title[t]) - 1 - i), x, "topic", "middle") for i, x in enumerate(title[t])))
         svg += f'<path class="ln" d="M{a} {rule}H{b}"/>'
@@ -534,6 +587,7 @@ def dataflow_sheet(d, link) -> str:
 
     def piece(key, tip, arrows, pts, head=False):
         """Draw a piece of a line, with a wider invisible one that is easier to hit with the mouse."""
+        key = d.key + key if tip else ""
         if tip:
             d.hover[key] = tip
         way = "L".join(f"{x * G} {y * G}" for x, y in corners(pts))
@@ -549,7 +603,11 @@ def dataflow_sheet(d, link) -> str:
         go = f' data-go="{esc(link(f))}"' if link(f) else ""
         lines = names[f]
         t = "".join(text_at((x + bw / 2) * G, y * G + bh * G / 2 + 4.5 + (i - (len(lines) - 1) / 2) * 15, s, "name", "middle") for i, s in enumerate(lines))
-        return f'<g class="{cls}" data-s="{esc(f)}" data-k="{esc(f)}"{go}><rect class="sh" x="{x * G}" y="{y * G}" width="{bw * G}" height="{bh * G}" rx="3"/>{t}</g>'
+        tip = f
+        if more := d.more(f):
+            tip = f"{d.key}box:{f}"
+            d.hover[tip] = [*d.p.tip(f), more]
+        return f'<g class="{cls}" data-s="{esc(f)}" data-k="{esc(tip)}"{go}><rect class="sh" x="{x * G}" y="{y * G}" width="{bw * G}" height="{bh * G}" rx="3"/>{t}</g>'
     if d.source:
         a, y, b, _ = w.boxes[SOURCE]
         svg += f'<g class="k-file lbl" data-k="label:files"><rect class="sh" x="{a * G}" y="{y * G}" width="{(b - a) * G}" height="{bh * G}" rx="3"/>' \
@@ -562,10 +620,10 @@ def dataflow_sheet(d, link) -> str:
             tip = [*EMPTY, [("Data", files([(n, d.about(f, n)) for n in saved]))]]
             mine = [(a, b) for a, b in d.arrows if a == f and d.files.get((a, b))]
             svg += piece("", None, mine, [((w.boxes[f][0] + w.boxes[f][2]) // 2, y - 2 + i) for i in range(3)], head=True)
-            d.hover["saved:" + f] = tip
-            svg += f'<g class="k-file lbl" data-k="{esc("saved:" + f)}" data-r="{" ".join(str(number[x]) for x in mine)}"><rect class="sh" x="{l * G}" y="{y * G}" width="{(r - l) * G}" height="{(b - y) * G}" rx="8"/>' \
+            d.hover[d.key + "saved:" + f] = tip
+            svg += f'<g class="k-file lbl" data-k="{esc(d.key + "saved:" + f)}" data-r="{" ".join(str(number[x]) for x in mine)}"><rect class="sh" x="{l * G}" y="{y * G}" width="{(r - l) * G}" height="{(b - y) * G}" rx="8"/>' \
                    f'{text_at((l + r) / 2 * G, (y + b) / 2 * G + 3.5, t, "saved", "middle")}</g>'
-    svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call") for f in d.row)
+    svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call" if link(f) else "k-other") for f in d.row)
     y = bottom + 5
     if d.helpers:
         per = max(1, (right - start) // (bw + gap))
@@ -574,4 +632,4 @@ def dataflow_sheet(d, link) -> str:
         svg += label("label:shared", G / 2, (y - 1) * G, (start - 1) * G, (high + 1) * G, text_at(G * 1.5, y * G + bh * G / 2 + 4.5, "SHARED CODE", "row"))
         svg += "".join(box(f, start + i % per * (bw + gap), y + i // per * (bh + 1), "k-other") for i, f in enumerate(d.helpers))
         y += high + 1
-    return f'<svg class="sheet fit" data-n="1" width="{total}" height="{y * G}" viewBox="0 0 {total} {y * G}" style="max-width:{total}px;min-width:{min(total, 1500)}px">{svg}</svg>'
+    return f'<svg class="sheet fit{" land" if total > y * G else ""}" data-n="1" width="{total}" height="{y * G}" viewBox="0 0 {total} {y * G}" style="max-width:{total}px;min-width:{min(total, 1500)}px">{svg}</svg>'

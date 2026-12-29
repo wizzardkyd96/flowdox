@@ -35,27 +35,26 @@ Think of a map: country, city, street. You always know which level you are on, a
 
 This is the first level, drawn for flowdox itself. The file you start is at the bottom, everything it needs is above it:
 
-![The files of flowdox as boxes with arrows from top to bottom, from "source.py" at the top to "__main__.py" at the bottom. The last arrow continues on the second sheet, at the same number](images/pipeline.png)
+![The files of flowdox as boxes with right-angled arrows from top to bottom, from "source.py" at the top to "__main__.py" at the bottom. A dot marks where a line splits](images/pipeline.png)
 
-Text never shrinks. When a drawing does not fit on an A4 sheet, it continues on the next one, and a black box with the sheet number takes you there.
+A **dot** means that a line splits. Lines that cross without a dot are not connected. Put the mouse on a line to see what it carries.
+
+In the other two levels, text never shrinks. When a drawing does not fit on an A4 sheet, it continues on the next one, and a black box with the sheet number takes you there.
 
 ## Install, once
 
-You need [Python](https://www.python.org/downloads/) 3.12 or newer, [git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org).
+You need [Python](https://www.python.org/downloads/) 3.12 or newer and [git](https://git-scm.com/downloads).
 
 ```
 git clone https://github.com/wizzardkyd96/flowdox
 cd flowdox
 pip install -e ".[check]"
-cd flowdox/viz
-npm install
-cd ../..
 ```
 
-**On a Mac**, install the three programs from the links above first. The Python that comes with macOS is too old, so check that `python3 --version` says 3.12 or newer. **On Ubuntu**, install them with:
+**On a Mac**, install the two programs from the links above first. The Python that comes with macOS is too old, so check that `python3 --version` says 3.12 or newer. **On Ubuntu**, install them with:
 
 ```
-sudo apt install python3-venv git nodejs npm build-essential
+sudo apt install python3-venv git build-essential
 ```
 
 Then, **on both**, use these lines instead. They also make a virtual environment (`.venv`), because the system [may not let `pip` install into its own Python](https://packaging.python.org/en/latest/specifications/externally-managed-environments/):
@@ -66,14 +65,9 @@ cd flowdox
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[check]"
-cd flowdox/viz
-npm install
-cd ../..
 ```
 
 In a new terminal, run `source .venv/bin/activate` in the folder `flowdox` again before you use it.
-
-`npm install` fetches [Graphviz](https://graphviz.org), which places the boxes of the pipeline level. If you already have Graphviz and `dot` works in your terminal, you need neither Node.js nor that step.
 
 ## Your first run
 
@@ -134,11 +128,11 @@ The folder has to be in a git repository, because flowdox asks git which files b
 
 ### Follow one result back to its source
 
-Open the list **End script ...** at the top left. It holds the files that no other file uses, usually the ones you start yourself. Pick one, and everything that does not lead to it disappears.
+Open the list **End script ...** at the top left. It holds the files that no other file needs, usually the ones you start yourself. Pick one, and everything that does not lead to it disappears.
 
 ### See which script reads the results of which
 
-Many projects work in steps: read the files, count, compare, draw. The scripts are then connected by the files they save, and that is not visible in the imports. The view **Data flow** shows it. The repository has a small bakery to try it:
+Many projects work in steps: read the files, count, compare, draw. The scripts are then connected by the files they save, and that is not visible in the imports. With a small settings file, **Full view** shows the results instead of the imports. The repository has a small bakery to try it:
 
 ```
 flowdox example/bakery/flowdox.toml --out results
@@ -151,7 +145,7 @@ Open `results/index.html`. **You should see** this first:
 - **A row is a step, a column is a topic.** Read down a column to follow one topic. Put the mouse on a label to learn more about it.
 - **A small green box** is a file that one script saves and the next ones read. Put the mouse on it to see what the data is. Without such a box, the results are handed over directly.
 - **Put the mouse on a line** to see what it carries: data, functions and constants, each with its one-line description. After a dot, you see only what goes to the script at the end.
-- **A dot** means that the line splits. Lines that cross without a dot are not connected.
+- **Pick an end script** in the list to see only what leads to that one result.
 
 For your own project, name the folders of the steps in a [settings file](example/bakery/flowdox.toml), and say in each script where its data comes from and what it saves:
 
@@ -169,7 +163,7 @@ What a docstring says can be wrong, so `--check` compares every arrow with the c
 
 The terminal and `report.md` list every function without a description, with file and line. On the page, each description says where it comes from: **[written]** is in the code, **[missing]** is not there yet.
 
-For the list alone, without drawings and without Graphviz:
+For the list alone, without drawings:
 
 ```
 flowdox path/to/your/repo --no-page --out path/to/results
@@ -213,7 +207,7 @@ Every function says on its page how it was checked. For C you also need [GCC](ht
 
 ### Print it
 
-Print the page from the browser. Menu and explanations are left out, and each sheet is one A4 page. Only very wide pipeline drawings do not fit.
+Print the page from the browser. Menu and explanations are left out, and each sheet is one A4 page. A pipeline is made smaller until it fits on one page.
 
 ## Limits
 
@@ -222,7 +216,7 @@ These are things flowdox cannot do yet:
 - **Not everything can be checked.** Functions with `try` or `match`, and parts of an `#if` that your build leaves out, need your eyes. They are marked.
 - **Python and C only.** C++ is not read.
 - **One repository at a time.** Submodules are not drawn together with the repository they are in.
-- **Only what is in the text of the code.** It does not see a file that is started by its name. That one script reads what another one saved is drawn only when the docstring says so, in the view Data flow.
+- **Only what is in the text of the code.** It does not see a file that is started by its name. That one script reads what another one saved is drawn only when the docstring says so, and the settings file has the part `[dataflow]`.
 - **No hover text on methods of a variable**, such as `x.mean()`. What `x` is becomes known only when the code runs.
 - **Some C cannot be read**, when an `#if` cuts a statement in half. The report and the page say where.
 - **The full view of a large project is wide.** Use the list of end scripts instead.
@@ -250,7 +244,7 @@ flowdox joins several tools. The ones that check are not the ones that draw:
 | Find who calls whom | `symtable`, part of Python | the names tree-sitter finds, looked up in your files |
 | Find which file uses which | `import` lines | `#include` lines |
 | Describe library functions, with a link | the installed library, and the function index that Sphinx adds to documentation sites | the Linux man-pages |
-| Place the files | Graphviz, through Viz.js | the same |
+| Place the files | flowdox | the same |
 | Place the steps of a function | flowdox | the same |
 | Find who reads the results of whom | the docstrings | the comment at the top of the file |
 | **Check the drawing** (`--check`) | done by the script [`check_py.py`](flowdox/check_py.py) | done by the script [`check_c.py`](flowdox/check_c.py) |
@@ -271,8 +265,7 @@ flowdox joins several tools. The ones that check are not the ones that draw:
 
 ## References
 
-- **Style:** [code2flow](https://github.com/scottrogowski/code2flow) (Scott Rogowski), flowchart shapes of [ISO 5807](https://www.iso.org/standard/11955.html), rows after [Coffman and Graham, 1972](https://doi.org/10.1007/BF00288685), lines of the data flow after [Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222) and [Hart, Nilsson and Raphael, 1968](https://doi.org/10.1109/TSSC.1968.300136)
-- **Drawing:** [Graphviz](https://graphviz.org), [Viz.js](https://github.com/mdaines/viz-js) (Mike Daines)
+- **Style:** [code2flow](https://github.com/scottrogowski/code2flow) (Scott Rogowski), flowchart shapes of [ISO 5807](https://www.iso.org/standard/11955.html), rows after [Coffman and Graham, 1972](https://doi.org/10.1007/BF00288685), lines between files after [Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222) and [Hart, Nilsson and Raphael, 1968](https://doi.org/10.1109/TSSC.1968.300136)
 - **Reading code:** [Python `ast`](https://docs.python.org/3/library/ast.html) and [`symtable`](https://docs.python.org/3/library/symtable.html), [tree-sitter](https://tree-sitter.github.io) with [tree-sitter-c](https://github.com/tree-sitter/tree-sitter-c)
 - **Descriptions and links:** [Sphinx](https://www.sphinx-doc.org), [Linux man-pages](https://man7.org/linux/man-pages/)
 - **Checks:** [coverage.py](https://coverage.readthedocs.io) (Ned Batchelder), [PythonTA](https://github.com/pyta-uoft/pyta) (University of Toronto), [pyreverse](https://github.com/pylint-dev/pylint) (Pylint), [pyan](https://github.com/Technologicat/pyan) (Juha Jeronen and others), [Clang](https://clang.llvm.org), [GCC](https://gcc.gnu.org), [lizard](https://github.com/terryyin/lizard) (Terry Yin)

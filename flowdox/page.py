@@ -9,7 +9,7 @@ from .dataflow import dataflow_sheet
 from .flow import Box
 from .layout import at, function_sheets, shape
 from .model import Project
-from .pipeline import chain, pipeline_sheets
+from .pipeline import Imports, chain
 from .tree import script_sheets
 
 esc = html.escape
@@ -38,12 +38,12 @@ svg.fit{width:100%;height:auto}.band{fill:#f4f5f7}.tool{fill:#fbf6ea}.dot{fill:#
 svg .row{font:bold 13px Arial,sans-serif}svg .topic{font:bold 15px Arial,sans-serif}.lbl{cursor:help}svg .name{font:12.5px Arial,sans-serif}
 .hit{fill:none;stroke:transparent;stroke-width:13;pointer-events:stroke}.flow.lit path:not(.hit){stroke-width:3.2}.hot .flow:not(.lit) path:not(.hit),.hot circle{opacity:.25}
 svg .saved{font:10px Arial,sans-serif}#tip h5{margin:5px 0 1px;font-size:12px;color:#9fd0a4}#tip p{margin:0 0 2px;font-size:12px;color:#c9d2db;overflow-wrap:anywhere}#tip p b{color:#fff;margin-right:7px}
-@page{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}svg.land{page:land}@media print{nav,.noprint,h1:has(+.noprint){display:none!important}body{background:#fff}main{padding:0}svg.sheet{margin:0;box-shadow:none;break-after:page}}
+@page{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}svg.land{page:land}@media print{nav,.noprint,h1:has(+.noprint){display:none!important}body{background:#fff}main{padding:0}svg.sheet{margin:0;box-shadow:none;break-after:page}svg.fit{min-width:0!important;max-height:100vh}}
 """
 JS = """
 const $=(q,e=document)=>[...e.querySelectorAll(q)];
 function show(){const id=decodeURIComponent(location.hash.slice(1))||$('section')[0].id;
-const s=document.getElementById(id);if(!s)return;$('section').forEach(e=>e.classList.toggle('on',e===s));
+const s=document.getElementById(id)||$('section')[0];$('section').forEach(e=>e.classList.toggle('on',e===s));
 $('nav a').forEach(e=>e.classList.toggle('on',decodeURIComponent(e.hash)==='#'+id));
 $('select').forEach(e=>e.value=$('option',e).some(o=>o.value===id)?id:'');scrollTo(0,0)}
 addEventListener('hashchange',show);$('select').forEach(e=>e.onchange=()=>location.hash=e.value);show();
@@ -112,16 +112,19 @@ def build(p: Project, only=()) -> str:
         """Add one view to the page."""
         out.append(f'<section id="{esc(key)}">{head}<div class="wrap">{"".join(sheets)}</div></section>')
 
-    note = '<p class="dim noprint">Shared code on top, end script at the bottom. An arrow goes from a script to the one that imports it. ' \
-           f'Links through saved files are {"in the view Data flow" if p.dataflow else "not drawn"}. Same number in a black circle = same line on the other sheet. Red line up = two scripts import each other.</p>'
-    if p.dataflow:
-        nav.append('<h3>Data flow</h3><a href="#flow">Steps and topics</a>')
-        section("flow", '<h1>Data flow</h1><p class="dim noprint">An arrow goes from a script to the one that reads its results. '
-                'Dot: the line splits. '
-                'Small green box: files saved in between. Hover a line to see what it carries, a green box to see what the data is, click a box to open it.</p>', [dataflow_sheet(p.dataflow, p.link)])
-    for key, title, nodes, last in [("full", "Full view: all scripts", set().union(*(chain(p, s) for s in p.scripts)), ends),
-                                    *((f"end:{s}", p.names[s], chain(p, s), [s]) for s in [*ends, *tools])]:
-        section(key, f"<h1>{esc(title)}</h1>{note}", pipeline_sheets(p, nodes, title, p.names, p.link, last))
+    d, hover = p.dataflow, {}
+    how = "Dot: the line splits. Hover a line to see what it carries, click a box to open it."
+    if d:
+        ends, tools = d.ends(), [s for s in [*ends, *tools] if s not in d.row]
+        hover = d.tips()
+    views = [("full", "Full view", d or Imports(p, set().union(*(chain(p, s) for s in p.scripts)), "full:"))]
+    for i, s in enumerate([*ends, *tools]):
+        views.append((f"end:{s}", p.names[s], d.part(s, f"{i}:", lambda f: chain(p, f)) if d and s in d.row else Imports(p, chain(p, s), f"{i}:")))
+    for key, title, view in views:
+        note = f"An arrow goes from a script to the one that reads its results. Small green box: files saved in between, hover it to see what they are. {how}" if not isinstance(view, Imports) else \
+               f"An arrow goes from a script to the one that imports it. {how} White box: a file without a page. Links through saved files are not drawn."
+        section(key, f'<h1>{esc(title)}</h1><p class="dim noprint">{note}</p>', [dataflow_sheet(view, p.link)])
+        hover |= view.hover
     opt = lambda group: "".join(f'<option value="end:{esc(s)}">{esc(p.names[s])}</option>' for s in group)
     nav.append('<h3>Pipeline</h3><a href="#full">Full view</a><select><option value="">End script ...</option>'
                f'<optgroup label="Analysis">{opt(ends)}</optgroup><optgroup label="Tools and old scripts">{opt(tools)}</optgroup></select>')
@@ -149,7 +152,7 @@ def build(p: Project, only=()) -> str:
                'Dashed border: one-liner not written in the code. Hover a box for its purpose, click it for its steps.</p>'
         section(p.link(rel)[1:], head, script_sheets(p.roots(rel), name) if p.functions(rel) else [])
     keys = sorted(p.used | set().union(*(chain(p, s) for s in p.scripts)))
-    tips = json.dumps({k: p.tip(k) for k in keys} | (p.dataflow.tips() if p.dataflow else {}), ensure_ascii=False).replace("</", "<\\/")
+    tips = json.dumps({k: p.tip(k) for k in keys} | hover, ensure_ascii=False).replace("</", "<\\/")
     mark = '<svg width="0" height="0" style="position:absolute"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" ' \
            'markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#333"/></marker></defs></svg>'
     return f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Code review</title><style>{CSS}</style>{mark}' \

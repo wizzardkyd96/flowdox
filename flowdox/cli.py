@@ -79,7 +79,7 @@ def main(argv=None) -> int:
     if not o.no_page:
         try:
             page = build(p, o.only)
-        except SystemExit as e:                                        # no Graphviz: report and descriptions are there, the page is not
+        except SystemExit as e:                                        # too many lines for a drawing: report and descriptions are there, the page is not
             print(f"no page: {e}", file=sys.stderr)
             return 2
         (out / "index.html").write_text(page, encoding="utf-8", newline="\n")

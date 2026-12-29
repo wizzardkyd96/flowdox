@@ -295,7 +295,7 @@ def story(f: Film, base: Path, context):
     f.page.mouse.click(*f.at)
     f.page.wait_for_timeout(100)
     f.hold(0.3)
-    f.ring(f.place("section.on svg.sheet g[class^=k-]", "week.py"), seconds=2.0)
+    f.ring(f.place("section.on svg.sheet g[class^=k-]", "week"), seconds=2.0)
 
     f.card(("<h1>flowdox</h1>", 0.1), ("<p>See what your code does, without reading every line.</p>", 0.1), ("<code>flowdox path/to/your/repo</code>", 0.1),
            ("<small>For Python and C. Try this demo yourself: python example/demo.py</small>", 2.6))

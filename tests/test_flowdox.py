@@ -1,25 +1,26 @@
 """Tests on the small example projects, two in Python and one in C."""
 import copy
-import shutil
+import html
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-import flowdox
 from flowdox import check
 from flowdox.cli import main
+from flowdox.dataflow import name_boxes
 from flowdox.flow import Box, If, Loop, fold
 from flowdox.library import Entry
 from flowdox.model import Project
 from flowdox.page import build
+from flowdox.pipeline import Imports, chain
 from flowdox.report import findings, to_fix
 
 HERE = Path(__file__).resolve().parent.parent
 KETTLE = "example/kettle/kettle.c"
-VIZ = (Path(flowdox.__file__).parent / "viz" / "node_modules").exists() and shutil.which("node") or shutil.which("dot")
-needs_graphviz = pytest.mark.skipif(not VIZ, reason="Graphviz is not installed")
 
 
 @pytest.fixture(autouse=True)
@@ -215,7 +216,6 @@ def test_one_liner_states(project):
     assert project.line("example/shop/prices.py", "total") == ("Add up the prices of all items.", "written")
 
 
-@needs_graphviz
 def test_page(project):
     """Library function and own function get hover texts, and two runs give the same page."""
     page = build(project)
@@ -310,7 +310,6 @@ def test_script_without_a_page(tmp_path):
     assert not p.pageless() and p.tip("prices.py")[2:] == ["written", "#A2"]
 
 
-@needs_graphviz
 def test_command(tmp_path, capsys, monkeypatch):
     """The command works on a folder without settings, saves everything and never writes into the code base by itself."""
     assert main([str(HERE / "example" / "kettle"), "--out", str(tmp_path), "--check"]) == 1
@@ -475,11 +474,57 @@ def test_opening_for_writing_is_not_reading(tmp_path):
     assert [opens_to_read(p, f"{n}.py") for n in "abc"] == [False, False, True]
 
 
-@needs_graphviz
 def test_dataflow_page(bakery, project):
-    """The view comes first on the page, its boxes open the scripts. Without the settings there is no such view."""
+    """The full view is the data flow, its boxes open the scripts. Without the settings it shows the imports, in the same style."""
     page = build(bakery)
-    assert page.index('<section id="flow">') < page.index('<section id="full">') and "how much was baked" not in page[:page.index("const TIPS=")]
+    assert 'id="flow"' not in page and "how much was baked" not in page[:page.index("const TIPS=")]
+    full = page[page.index('<section id="full">'):page.index("</section>")]
+    assert 'class="topic"' in full and full.count('class="dot"') == 2
     assert '"label:column:Waste": ["Waste", "how much was baked for nothing", "written", ""]' in page and 'data-k="label:files"' in page
     assert 'data-s="example/bakery/compare/waste.py" data-k="example/bakery/compare/waste.py" data-go="#C2"' in page
-    assert '<section id="flow">' not in build(project)
+    shop = build(project)
+    assert 'class="topic"' not in shop and '<g class="flow" data-k="full:arrow:0"' in shop and "price()" in shop
+    for text in (page, shop):                                          # every hover text that a line or a box asks for is there
+        tips = json.loads(text[text.index("const TIPS=") + 11:text.index(";\nconst $=")].replace("<\\/", "</"))
+        assert {html.unescape(k) for k in re.findall(r'data-k="([^"]+)"', text)} <= tips.keys()
+
+
+def test_end_script_view(bakery):
+    """The view of an end script has what leads to it and nothing else, with lines that are right."""
+    d, b = bakery.dataflow, "example/bakery/"
+    assert [Path(f).stem for f in d.ends()] == ["draw_sales", "draw_waste"]
+    part = d.part(b + "draw/draw_sales.py", "0:", lambda f: chain(bakery, f))
+    assert names(part) == {("", "read_till"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "draw_sales"), ("best_day", "draw_sales")}
+    assert part.topics == ["Sales"] and len(d.row) == 7 and len(d.arrows) == 9
+    wires_are_right(part)
+
+
+def test_import_view(tmp_path):
+    """Imports: a circle shares a row, a line that repeats a longer way is only in the hover text, scripts of the same name show their folder."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for f, text in {"one/base.py": "def get():\n    pass\n", "two/base.py": "from three.b import B\nA = 1\n", "three/b.py": "from two.base import A\nfrom one.base import get\nB = 1\n",
+                    "main.py": "from three.b import B\nfrom one.base import get\n"}.items():
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text(text, encoding="utf-8")
+    p = Project({"root": str(tmp_path)})
+    v = Imports(p, set(p.scripts), "x:")
+    assert v.level == {"one/base.py": 1, "two/base.py": 2, "three/b.py": 2, "main.py": 3}
+    assert set(v.arrows) == {("one/base.py", "three/b.py"), ("two/base.py", "three/b.py"), ("three/b.py", "two/base.py"), ("three/b.py", "main.py")}
+    assert v.more("main.py") == [("Also uses", [["base.py", ""]])] and v.carries("one/base.py", ["three/b.py"])[0][0] == "Functions"
+    assert name_boxes(v)["one/base.py"] == ["base", "(one)"] and name_boxes(v)["main.py"] == ["main"]
+    wires_are_right(v)
+
+
+def test_import_view_of_flowdox():
+    """The lines of a real project are right."""
+    p = Project({"root": str(HERE), "folders": ["flowdox/"]})
+    wires_are_right(Imports(p, set(p.scripts), ""))
+
+
+def test_code_taken_from_another_step(bakery):
+    """What a script takes from another step without an arrow is noted, but nothing to fix."""
+    d = bakery.dataflow
+    bakery.load_libs()
+    assert not d.lends()
+    d.arrows = [x for x in d.arrows if not x[0].endswith("read_till.py")]
+    assert [t for _, t in d.lends()] == ["read_till from example/bakery/read/read_till.py"] and not to_fix([x for x in findings(bakery) if "without an arrow" in x[0]])

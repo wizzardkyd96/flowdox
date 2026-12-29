@@ -22,6 +22,3 @@ flowdox = "flowdox.cli:main"
 
 [tool.setuptools]
 packages = ["flowdox"]
-
-[tool.setuptools.package-data]
-flowdox = ["viz/viz.mjs", "viz/package.json"]

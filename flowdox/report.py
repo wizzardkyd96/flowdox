@@ -29,7 +29,8 @@ def findings(p) -> list:
     local = [(f"{p.where[n][0][0]}:{p.where[n][0][1]}", n) for n in p.local]
     flow = [] if not p.dataflow else [
         ("Data flow: label or file without a description", "rows: first line of the __init__.py of the folder, columns and the source: the settings file, a file: a line such as 'sold.json  sold pieces per day' in the docstring of the script that saves it", p.dataflow.missing()),
-        ("Data flow: arrow that is not clear", "name the script that made the data in the docstring, for example 'Reads: totals.csv (written by count/count_sales.py)'", p.dataflow.problems)]
+        ("Data flow: arrow that is not clear", "name the script that made the data in the docstring, for example 'Reads: totals.csv (written by count/count_sales.py)'", p.dataflow.problems),
+        (NOTE + "data flow: taken from the code of another step, without an arrow", "an arrow shows where the data goes, a function or constant alone gets none", p.dataflow.lends())]
     return [
         ("Code that could not be read", "these places are missing or incomplete in the drawings", [(f"{f}:{n}", t) for f, n, t in p.problems]),
         ("Script without a page", "other scripts use it, but a click on it leads nowhere, add it to the settings", [(f"{f}:1", f"used by {len(u)}, such as {u[0]}") for f, u in p.pageless().items()]),

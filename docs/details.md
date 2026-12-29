@@ -14,7 +14,7 @@ To look things up. To get started, read the [README](../README.md).
 |---|---|
 | 0 | nothing to fix |
 | 1 | something to fix |
-| 2 | could not run, or could not make the page. Without Graphviz, the report and `descriptions/` are still written |
+| 2 | could not run, or could not make the page |
 
 ## Settings file
 
@@ -29,6 +29,8 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.
 
 ## The data flow view
+
+With it, **Full view** shows the data flow, and the list **End script ...** shows only what leads to one script: its data, the scripts that make it, and the shared code all of them use. Without it, the same views are drawn from the imports, in the same style.
 
 It needs a settings file with the part `[dataflow]`. The one of the bakery, [example/bakery/flowdox.toml](../example/bakery/flowdox.toml), has every option.
 
@@ -60,7 +62,7 @@ Only the scripts listed in the settings have a page. One that they use but that 
 
 A label without a text says **[missing]** when the mouse is on it. The report lists it, and also a file without a description, a script that does not say what it reads, a name that is not in the project, and an arrow that would go back up.
 
-An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also looks for the name of each saved file in the script that should write it, and lists scripts of one column that use the same file name without an arrow. A name that is put together from variables can not be found. What has no trace is listed as "look yourself".
+An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also looks for the name of each saved file in the script that should write it, and lists scripts of one column that use the same file name without an arrow. A name that is put together from variables can not be found. The report also notes what a script takes from the code of another step without an arrow, such as a single constant. What has no trace is listed as "look yourself".
 
 The lines are placed on a grid, each on its cheapest free way ([Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222), with [A*](https://doi.org/10.1109/TSSC.1968.300136)). Two lines may cross, but never lie on each other.
 
