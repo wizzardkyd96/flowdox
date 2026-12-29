@@ -74,6 +74,7 @@ class Project:
         self.all = [f for r in self.readers for f in r.files]
         inside = [f for f in self.all if f.startswith(self.folders)]
         self.scripts = [f for f in inside if not f.endswith("__init__.py")]
+        self.listed = bool(c.get("script"))                             # else every file with functions gets a page by itself
         self.review = {r["path"]: dict(r) for r in c["script"]} if c.get("script") else self.auto(inside)
         gone = [f for f in self.review if f not in self.reader]
         if gone:
@@ -119,6 +120,11 @@ class Project:
     def taken(self, rel) -> dict:
         """Map each file that rel uses to the names it takes from it."""
         return self.reader[rel].taken(rel)
+
+    def partner(self, f) -> str:
+        """Give the C file that belongs to a header of the project, empty when there is none."""
+        c = self.reader[f].partner(f) if f.endswith(".h") else ""
+        return c if c in self.reader and not c.startswith(self.vendor or ("\0",)) else ""
 
     def ends(self) -> tuple[list, list]:
         """List the end scripts, and the tools and old scripts nothing uses."""
@@ -168,12 +174,12 @@ class Project:
         rel, _, q = key.partition("::")
         text, state = self.line(rel, q or None)
         name = rel.split("/")[-1] + (f"  {q}" + ("" if self.functions(rel)[q].is_class else "()") if q else "")
-        return [name, text or "no description", state if rel in self.review else f"{state}, no page: not in the settings", self.link(rel, q or None)]
+        return [name, text or "no description", state if rel in self.review else f"{state}, no page: {'not in the settings' if self.listed else 'no functions in it'}", self.link(rel, q or None)]
 
     def pageless(self) -> dict:
         """Map the scripts of the folders that a script with a page uses, but that have no page themselves, to their users."""
         out = {}
-        for user in self.review:
+        for user in self.review if self.listed else ():
             for f in self.taken(user):
                 if f not in self.review and f.startswith(self.folders):
                     out.setdefault(f, []).append(user)

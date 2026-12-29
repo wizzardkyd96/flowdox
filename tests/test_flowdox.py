@@ -11,12 +11,11 @@ import pytest
 
 from flowdox import check
 from flowdox.cli import main
-from flowdox.dataflow import name_boxes
 from flowdox.flow import Box, If, Loop, fold
 from flowdox.library import Entry
 from flowdox.model import Project
 from flowdox.page import build
-from flowdox.pipeline import Imports, chain
+from flowdox.pipeline import Imports, by_folder, chain, inside, pairs
 from flowdox.report import findings, to_fix
 
 HERE = Path(__file__).resolve().parent.parent
@@ -353,7 +352,7 @@ def wires_are_right(d):
     owner = {}
     for net, a, b, pts in w.paths:
         (l, _, r, _), (tl, top, tr, _) = w.boxes[net[1]], w.boxes[b]
-        end, before = (w.boxes[b][3], 1) if w.boxes[a][3] == w.boxes[b][3] else (top, -1)       # same height: from below
+        end, before = (w.boxes[b][3], 1) if w.boxes[a][3] >= w.boxes[b][3] else (top, -1)       # not lower: from below
         assert tl < pts[-1][0] < tr and pts[-1][1] == end and pts[-2] == (pts[-1][0], end + before)
         mine = {q for n, _, _, other in w.paths if n == net and other is not pts for q in other}
         assert pts[0] in mine or l < pts[0][0] < r and pts[0][1] == w.boxes[net[1]][3]
@@ -500,25 +499,54 @@ def test_end_script_view(bakery):
 
 
 def test_import_view(tmp_path):
-    """Imports: a circle shares a row, a line that repeats a longer way is only in the hover text, scripts of the same name show their folder."""
+    """Imports: in a circle one line goes up, a line that repeats a longer way is only in the hover text, scripts of the same name show their folder."""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     for f, text in {"one/base.py": "def get():\n    pass\n", "two/base.py": "from three.b import B\nA = 1\n", "three/b.py": "from two.base import A\nfrom one.base import get\nB = 1\n",
                     "main.py": "from three.b import B\nfrom one.base import get\n"}.items():
         (tmp_path / f).parent.mkdir(exist_ok=True)
         (tmp_path / f).write_text(text, encoding="utf-8")
     p = Project({"root": str(tmp_path)})
-    v = Imports(p, set(p.scripts), "x:")
-    assert v.level == {"one/base.py": 1, "two/base.py": 2, "three/b.py": 2, "main.py": 3}
+    v = Imports(p, pairs(p, p.scripts), "x:")
+    assert v.level == {"one/base.py": 1, "three/b.py": 2, "two/base.py": 3, "main.py": 3}
     assert set(v.arrows) == {("one/base.py", "three/b.py"), ("two/base.py", "three/b.py"), ("three/b.py", "two/base.py"), ("three/b.py", "main.py")}
-    assert v.more("main.py") == [("Also uses", [["base.py", ""]])] and v.carries("one/base.py", ["three/b.py"])[0][0] == "Functions"
-    assert name_boxes(v)["one/base.py"] == ["base", "(one)"] and name_boxes(v)["main.py"] == ["main"]
+    assert v.tip("main.py")[4] == [("Also uses", [["base.py", ""]])] and v.carries("one/base.py", ["three/b.py"])[0][0] == "Functions"
+    assert v.text()["one/base.py"] == ["base", "(one)"] and v.text()["main.py"] == ["main"]
     wires_are_right(v)
 
 
 def test_import_view_of_flowdox():
     """The lines of a real project are right."""
     p = Project({"root": str(HERE), "folders": ["flowdox/"]})
-    wires_are_right(Imports(p, set(p.scripts), ""))
+    wires_are_right(Imports(p, pairs(p, p.scripts), ""))
+
+
+def test_c_file_and_header_are_one_box(kettle):
+    """A C file and its header are one box, with a name for both and the header in the hover text."""
+    boxes = pairs(kettle, kettle.scripts)
+    assert boxes == {KETTLE: [KETTLE, KETTLE[:-1] + "h"]}
+    v = Imports(kettle, boxes, "")
+    assert v.text() == {KETTLE: ["kettle.c + .h"]} and v.tip(KETTLE)[4][0][0] == "In the same box" and v.link(KETTLE) == "#A1" and not v.arrows
+
+
+def test_large_project_starts_with_folders(tmp_path):
+    """With many files, the full view has one box per folder, and a click opens the folder with its neighbours."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for x, other in (("low", ""), ("mid", "from low.m0 import f\n"), ("top", "from mid.m1 import f as g\n")):
+        (tmp_path / x).mkdir()
+        for i in range(15):
+            (tmp_path / x / f"m{i}.py").write_text(f'"""Do {i}."""\n{other}def f():\n    """Do it."""\n', encoding="utf-8")
+    p = Project({"root": str(tmp_path)})
+    boxes = pairs(p, p.scripts)
+    v = Imports(p, by_folder(boxes), "", ["low", "mid", "top"])
+    assert v.arrows == [("dir:low", "dir:mid"), ("dir:mid", "dir:top")] and v.text()["dir:low"] == ["low/", "(15 files)"] and v.link("dir:low") == "#dir:low"
+    assert v.carries("dir:low", ["dir:mid"]) == [("Files", [["m0.py", "Do 0."]])]
+    assert Imports(p, {"dir:a_long_folder/another_one/last": ["low/m0.py"]}, "").text() == {"dir:a_long_folder/another_one/last": [chr(8230) + "/another_one/", "last/", "(1 file)"]}
+    one = Imports(p, inside(p, boxes, "mid"), "", ["low", "mid", "top"])
+    assert {"from:low", "to:top"} < one.row.keys() and len(one.row) == 17 and ("mid/m1.py", "to:top") in one.arrows
+    assert one.level["from:low"] < one.level["mid/m1.py"] < one.level["to:top"]
+    wires_are_right(one)
+    page = build(p)
+    assert all(f'<section id="{x}">' in page for x in ("full", "all", "dir:low", "dir:mid", "dir:top")) and 'data-go="#dir:mid"' in page
 
 
 def test_code_taken_from_another_step(bakery):

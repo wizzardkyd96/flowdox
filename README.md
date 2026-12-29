@@ -130,6 +130,12 @@ The folder has to be in a git repository, because flowdox asks git which files b
 
 Open the list **End script ...** at the top left. It holds the files that no other file needs, usually the ones you start yourself. Pick one, and everything that does not lead to it disappears.
 
+### Find your way in a large project
+
+With more than 40 files, **Full view** starts with one box per folder. Click a folder to open it: its files are in the middle, the folders it uses are above, the folders that use it are below. **All files** on the left still shows everything at once.
+
+In C, a file and its header are one box, such as `kettle.c + .h`. A line that goes up shows that files need each other in a circle, so there is no clear first one.
+
 ### See which script reads the results of which
 
 Many projects work in steps: read the files, count, compare, draw. The scripts are then connected by the files they save, and that is not visible in the imports. With a small settings file, **Full view** shows the results instead of the imports. The repository has a small bakery to try it:
@@ -219,7 +225,7 @@ These are things flowdox cannot do yet:
 - **Only what is in the text of the code.** It does not see a file that is started by its name. That one script reads what another one saved is drawn only when the docstring says so, and the settings file has the part `[dataflow]`.
 - **No hover text on methods of a variable**, such as `x.mean()`. What `x` is becomes known only when the code runs.
 - **Some C cannot be read**, when an `#if` cuts a statement in half. The report and the page say where.
-- **The full view of a large project is wide.** Use the list of end scripts instead.
+- **A large project has crowded views.** It starts with its folders, but **All files** can still be too much to follow. Open a folder or pick an end script instead.
 - **It uses the internet** to find links. The names of the libraries, and of the C functions that are not yours, are sent to their documentation sites. `--offline` turns this off.
 
 Tested on Windows 11 with Python and C projects, the largest with about 700 functions. On Ubuntu 24.04 and 26.04, the tests and the examples ran in Docker. On macOS 26 with Apple Silicon, they ran too, except the check of the step order in C, because no real GCC was installed there.

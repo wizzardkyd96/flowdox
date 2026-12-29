@@ -118,9 +118,17 @@ class DataFlow:
         d.helpers = [f for f in self.helpers if f in used]
         return d
 
-    def more(self, _f) -> list:
-        """A script needs no addition to its hover text."""
+    def tip(self, _f) -> list:
+        """A script needs no hover text of its own, the one of its file is enough."""
         return []
+
+    def link(self, f) -> str:
+        """Give the address a box opens."""
+        return self.p.link(f)
+
+    def text(self) -> dict:
+        """Give the lines of text of every box."""
+        return name_boxes([*self.row, *self.helpers])
 
     def lends(self) -> list:
         """List what scripts take from the code of another step without an arrow, as (place, text)."""
@@ -374,8 +382,8 @@ class Wires:
     def add(self, net, a, b, start, up) -> bool:
         """Find the cheapest way for one arrow and keep it. Say whether there was one.
 
-        The line leaves the box named start: the script itself, or the files it saves. up: both scripts have the same
-        height, so the line goes down, sideways and up into the box from below.
+        The line leaves the box named start: the script itself, or the files it saves. up: the script at the
+        end is not lower, so the line goes down, sideways and up into the box from below.
         """
         (l, _, r, bottom), (tl, top, tr, low) = self.boxes[start], self.boxes[b]
         mid, goal, heap, cost, back = (l + r) / 2, (tl + tr) / 2, [], {}, {}
@@ -486,9 +494,9 @@ def short(rel, size=20) -> list:
     return out
 
 
-def name_boxes(d) -> dict:
+def name_boxes(files) -> dict:
     """Give the text of every box. Scripts of the same name also show the first folder that tells them apart."""
-    out = {f: short(f) for f in [*d.row, *d.helpers]}
+    out = {f: short(f) for f in files}
     for f in out:
         twins = [g.split("/") for g in out if g != f and Path(g).name == Path(f).name]
         if twins:
@@ -500,7 +508,7 @@ def name_boxes(d) -> dict:
 
 def place(d, room, gap):
     """Place all boxes and lines with some room between the rows and gap between the boxes. Gives None when a line finds no way."""
-    names = name_boxes(d)
+    names = d.text()
     enter = max((len({a for a, x in d.arrows if x == b}) for b in d.row), default=0)
     bw = max(12, enter + 2, ceil((max(len(t) for v in names.values() for t in v) * 6.9 + 14) / G))
     bh = max(3, ceil((max(len(v) for v in names.values()) * 15 + 8) / G))
@@ -530,7 +538,7 @@ def place(d, room, gap):
         for n in mine:
             tops[n] = y
             y += bh + extra[n] + room
-        side = any(d.level[a] == d.level[b] == mine[-1] for a, b in d.arrows if a)      # the last height needs room for lines below it
+        side = any(d.level[b] <= d.level[a] == mine[-1] for a, b in d.arrows if a)      # the last height needs room for lines below it
         bands.append((tag(d, k), f"label:row:{name}", first, tops[mine[-1]] + bh))
         y += room * (side and k == d.row[max(d.level, key=d.level.get)])
     boxes = {f: (l := left[d.group[f]] + slot[f] * (bw + gap), tops[d.level[f]], l + bw, tops[d.level[f]] + bh) for f in d.row}
@@ -544,10 +552,10 @@ def place(d, room, gap):
     w = Wires(boxes, lanes)
     for f in saves:
         w.used |= {((boxes[f][0] + boxes[f][2]) // 2, boxes[f][3] + i): (("saved", f), "X") for i in range(3)}
-    far = lambda e: (d.level[e[1]] - (d.level[e[0]] if e[0] else 0), abs(sum(boxes[e[0]][::2]) - sum(boxes[e[1]][::2])) if e[0] else 0)
+    far = lambda e: (abs(d.level[e[1]] - (d.level[e[0]] if e[0] else 0)), abs(sum(boxes[e[0]][::2]) - sum(boxes[e[1]][::2])) if e[0] else 0)
     for a, b in sorted(d.arrows, key=lambda e: (*far(e), e)):
         box = "saved:" + a if d.files.get((a, b)) else a
-        if not w.add((a, box), a, b, box, a != SOURCE and d.level[a] == d.level[b]):
+        if not w.add((a, box), a, b, box, a != SOURCE and d.level[a] >= d.level[b]):
             return None
     return w, names, left, width, title, rule, bands, y - room, start, right, bw, bh, gap
 
@@ -567,7 +575,7 @@ def text_at(x, y, t, cls, anchor="start"):
     return f'<text class="{cls}" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}">{esc(t)}</text>'
 
 
-def dataflow_sheet(d, link) -> str:
+def dataflow_sheet(d) -> str:
     """Draw the data flow as one SVG."""
     w, names, left, width, title, rule, bands, bottom, start, right, bw, bh, gap = arrange(d)
     svg, total = "", right * G
@@ -600,13 +608,13 @@ def dataflow_sheet(d, link) -> str:
 
     def box(f, x, y, cls):
         """Draw one script."""
-        go = f' data-go="{esc(link(f))}"' if link(f) else ""
+        go = f' data-go="{esc(d.link(f))}"' if d.link(f) else ""
         lines = names[f]
         t = "".join(text_at((x + bw / 2) * G, y * G + bh * G / 2 + 4.5 + (i - (len(lines) - 1) / 2) * 15, s, "name", "middle") for i, s in enumerate(lines))
         tip = f
-        if more := d.more(f):
+        if own := d.tip(f):
             tip = f"{d.key}box:{f}"
-            d.hover[tip] = [*d.p.tip(f), more]
+            d.hover[tip] = own
         return f'<g class="{cls}" data-s="{esc(f)}" data-k="{esc(tip)}"{go}><rect class="sh" x="{x * G}" y="{y * G}" width="{bw * G}" height="{bh * G}" rx="3"/>{t}</g>'
     if d.source:
         a, y, b, _ = w.boxes[SOURCE]
@@ -623,7 +631,7 @@ def dataflow_sheet(d, link) -> str:
             d.hover[d.key + "saved:" + f] = tip
             svg += f'<g class="k-file lbl" data-k="{esc(d.key + "saved:" + f)}" data-r="{" ".join(str(number[x]) for x in mine)}"><rect class="sh" x="{l * G}" y="{y * G}" width="{(r - l) * G}" height="{(b - y) * G}" rx="8"/>' \
                    f'{text_at((l + r) / 2 * G, (y + b) / 2 * G + 3.5, t, "saved", "middle")}</g>'
-    svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call" if link(f) else "k-other") for f in d.row)
+    svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call" if d.link(f) else "k-other") for f in d.row)
     y = bottom + 5
     if d.helpers:
         per = max(1, (right - start) // (bw + gap))

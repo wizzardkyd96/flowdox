@@ -28,6 +28,17 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.
 
+## The pipeline without settings
+
+| What you see | Rule |
+|---|---|
+| Rows | a file stands below everything it uses |
+| Box with `.c + .h` | a C file and the header of the same name, the closest one when there are several |
+| Line that goes up | a circle: the files or folders need each other. As few lines as possible go up ([Eades, Lin and Smyth, 1993](https://doi.org/10.1016/0020-0190(93)90079-O)) |
+| Missing line | another file already leads there. The hover text of the box names it under **Also uses** |
+| Folders first | more than 40 boxes, in at least two folders with more than two boxes each on average |
+| White box | nothing to open, for example a header without functions |
+
 ## The data flow view
 
 With it, **Full view** shows the data flow, and the list **End script ...** shows only what leads to one script: its data, the scripts that make it, and the shared code all of them use. Without it, the same views are drawn from the imports, in the same style.

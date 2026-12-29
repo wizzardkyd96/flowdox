@@ -9,7 +9,7 @@ from .dataflow import dataflow_sheet
 from .flow import Box
 from .layout import at, function_sheets, shape
 from .model import Project
-from .pipeline import Imports, chain
+from .pipeline import MANY, Imports, by_folder, chain, folder, inside, pairs
 from .tree import script_sheets
 
 esc = html.escape
@@ -117,16 +117,23 @@ def build(p: Project, only=()) -> str:
     if d:
         ends, tools = d.ends(), [s for s in [*ends, *tools] if s not in d.row]
         hover = d.tips()
-    views = [("full", "Full view", d or Imports(p, set().union(*(chain(p, s) for s in p.scripts)), "full:"))]
+    boxes = {} if d else pairs(p, set().union(*(chain(p, s) for s in p.scripts)))
+    folders = sorted({folder(k) for k in boxes})
+    folders = folders if len(boxes) > MANY and 1 < len(folders) < len(boxes) / 2 else []       # a large project starts with its folders
+    views = [("full", "Full view", d or Imports(p, by_folder(boxes) if folders else boxes, "full:", folders))]
+    if folders:
+        views.append(("all", "All files", Imports(p, boxes, "all:")))
+        views += [(f"dir:{x}", x + "/", Imports(p, inside(p, boxes, x), f"dir:{x}:", folders)) for x in folders]
     for i, s in enumerate([*ends, *tools]):
-        views.append((f"end:{s}", p.names[s], d.part(s, f"{i}:", lambda f: chain(p, f)) if d and s in d.row else Imports(p, chain(p, s), f"{i}:")))
+        views.append((f"end:{s}", p.names[s], d.part(s, f"{i}:", lambda f: chain(p, f)) if d and s in d.row else Imports(p, pairs(p, chain(p, s)), f"{i}:")))
     for key, title, view in views:
         note = f"An arrow goes from a script to the one that reads its results. Small green box: files saved in between, hover it to see what they are. {how}" if not isinstance(view, Imports) else \
-               f"An arrow goes from a script to the one that imports it. {how} White box: a file without a page. Links through saved files are not drawn."
-        section(key, f'<h1>{esc(title)}</h1><p class="dim noprint">{note}</p>', [dataflow_sheet(view, p.link)])
+               f"An arrow goes from a script to the one that imports it. {how} White box: no page to open. Links through saved files are not drawn."
+        note = note.replace("from a script to the one that imports it", "from a folder or file to the one that uses it") if folders else note
+        section(key, f'<h1>{esc(title)}</h1><p class="dim noprint">{note}</p>', [dataflow_sheet(view)])
         hover |= view.hover
     opt = lambda group: "".join(f'<option value="end:{esc(s)}">{esc(p.names[s])}</option>' for s in group)
-    nav.append('<h3>Pipeline</h3><a href="#full">Full view</a><select><option value="">End script ...</option>'
+    nav.append('<h3>Pipeline</h3><a href="#full">Full view</a>' + '<a href="#all">All files</a>' * bool(folders) + '<select><option value="">End script ...</option>'
                f'<optgroup label="Analysis">{opt(ends)}</optgroup><optgroup label="Tools and old scripts">{opt(tools)}</optgroup></select>')
     group = None
     for rel, r in review.items():
