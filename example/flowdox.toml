@@ -1,0 +1,26 @@
+# root is relative to this file or absolute, and must be inside a git repository
+root = ".."
+folders = ["example/shop/"]
+# optional: code of others, looked up but not reviewed
+# vendor = ["third_party/"]
+# scripts that never count as users of another script
+not_users = ["/run_all.py"]
+# optional: the Python whose installed libraries describe their own functions
+# python = "C:/path/to/project/.venv/Scripts/python.exe"
+# optional, C only: how --check compiles the files, as in your build. Without a -I, all folders with headers are used
+# c_options = ["-DWITH_LOG", "-Iinclude"]
+# gcc = "C:/path/to/arm-none-eabi-gcc.exe"
+# clang_options = ["-target", "arm-none-eabi"]
+# optional: more documentation sites that publish an objects.inv
+# [docs]
+# mne = "https://mne.tools/stable/"
+
+[[script]]
+id = "A1"
+group = "A Shop"
+path = "example/shop/prices.py"
+
+[[script]]
+id = "A2"
+group = "A Shop"
+path = "example/shop/receipt.py"

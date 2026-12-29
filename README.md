@@ -1,0 +1,248 @@
+# flowdox
+
+**See what a code base does, without reading every line.** Turns a Python or C repository into flowcharts you can click through.
+
+![A minute with flowdox. A script with two functions, one has a description and one has none. One command draws it, lists the missing description and checks the drawing. The mouse is put on "feels_like": no description. On "statistics.mean": "Return the sample arithmetic mean of data", and a click opens the Python documentation. Then a description, a condition and a new file are typed, the command runs again, and the drawing shows all three](images/demo.gif)
+
+*Draw a script, look at it, change it, draw it again. [Watch it as video, 1 min](images/demo.mp4), or run it yourself: `python example/demo.py`.*
+
+flowdox reads your code and writes one web page with diagrams, plus a list of what is not documented. It never runs your code. No AI is involved: every box and arrow comes from the code itself, so the same code always gives the same page.
+
+The visual style is inspired by [code2flow](https://github.com/scottrogowski/code2flow) by Scott Rogowski, due to its readable diagrams of which function calls which. flowdox extends this style to the steps inside a function, drawn from top to bottom on pages of a fixed size. It is written from scratch and contains no code from code2flow.
+
+## Why you would want it
+
+A colleague hands you 30 scripts. Or an AI wrote half of your project, it works, and now you have to say that it is correct. You open the first file, it imports three others, and ten minutes later you no longer know where you started.
+
+Here you start at the result, for example the script that makes a figure. You see only the files that lead to it. You click one and see its functions, click a function and see its steps. If a condition is the wrong way round or a step is missing, you can see it in the drawing.
+
+It helps when you want to:
+
+- **review code** that a colleague, a student or an AI wrote, one function at a time
+- **get into a project** you did not write, or wrote two years ago
+- **find what nobody described**, with file and line
+- **explain a method** to someone who does not program
+
+## How it works
+
+Think of a map: country, city, street. You always know which level you are on, and a click takes you closer.
+
+| Level | You see | It answers |
+|---|---|---|
+| **Pipeline** | all files, and which one uses which | What is needed to get this result? |
+| **File** | its functions, and which one calls which | What are the parts? |
+| **Function** | every step, condition and loop, from top to bottom | What exactly happens? |
+
+This is the first level, drawn for flowdox itself. The file you start is at the bottom, everything it needs is above it:
+
+![The files of flowdox as boxes with arrows from top to bottom, from "source.py" at the top to "__main__.py" at the bottom. The last arrow continues on the second sheet, at the same number](images/pipeline.png)
+
+Text never shrinks. When a drawing does not fit on an A4 sheet, it continues on the next one, and a black box with the sheet number takes you there.
+
+## Install, once
+
+You need [Python](https://www.python.org/downloads/) 3.12 or newer, [git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org).
+
+```
+git clone https://github.com/wizzardkyd96/flowdox
+cd flowdox
+pip install -e ".[check]"
+cd flowdox/viz
+npm install
+cd ../..
+```
+
+**On a Mac**, install the three programs from the links above first. The Python that comes with macOS is too old, so check that `python3 --version` says 3.12 or newer. **On Ubuntu**, install them with:
+
+```
+sudo apt install python3-venv git nodejs npm build-essential
+```
+
+Then, **on both**, use these lines instead. They also make a virtual environment (`.venv`), because the system [may not let `pip` install into its own Python](https://packaging.python.org/en/latest/specifications/externally-managed-environments/):
+
+```
+git clone https://github.com/wizzardkyd96/flowdox
+cd flowdox
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[check]"
+cd flowdox/viz
+npm install
+cd ../..
+```
+
+In a new terminal, run `source .venv/bin/activate` in the folder `flowdox` again before you use it.
+
+`npm install` fetches [Graphviz](https://graphviz.org), which places the boxes of the pipeline level. If you already have Graphviz and `dot` works in your terminal, you need neither Node.js nor that step.
+
+## Your first run
+
+The repository contains a tiny shop with two files. Draw it:
+
+```
+flowdox example/flowdox.toml --out results
+```
+
+**You should see** this among the lines in the terminal:
+
+```
+FIX No one-line description: 1  (add a docstring or a comment above the function, first line = one sentence)
+      example/shop/receipt.py:10  forgotten
+```
+
+That is normal. The function `forgotten` has no description on purpose, so that you see what the report looks like.
+
+Now open `results/index.html` in your browser and click **total** on the left. **You should see** this:
+
+![The page of a small example. The function "total" is drawn from top to bottom: a loop over the items, a condition inside it, a call to the function "price", then a choice between two calculations. The mouse is on "math.floor" and a box explains it: "Return the floor of x as an Integral"](images/function.png)
+
+Put the mouse on `math.floor`, then click the blue box with `price`. You are now inside `price`.
+
+That is the whole idea: **hover to learn what something does, click to go inside.**
+
+### See what happens when you change something
+
+```
+python example/demo.py
+```
+
+It draws a tiny script, opens the page, and waits. When you press Enter, it adds a description, a condition and a second file to the script and draws it again, like in the video at the top. After that, the script is yours to change.
+
+## What you can do with it
+
+### Look at your own project
+
+```
+flowdox path/to/your/repo --out path/to/results
+```
+
+Nothing is written into your project unless `--out` points there. For a large project, name the folders you care about:
+
+```
+flowdox path/to/your/repo --folders src app --out path/to/results
+```
+
+The folder has to be in a git repository, because flowdox asks git which files belong to the project. A copy on your computer is enough. You need no GitHub account and no commit, and files in `.gitignore` are left out.
+
+| Your code is | What to do |
+|---|---|
+| a whole repository | give its main folder |
+| a subfolder of a larger repository | give the subfolder: `flowdox path/to/your/repo/tools`. Only its files are drawn in detail. Files outside of it that they use appear as boxes |
+| a [submodule](https://git-scm.com/book/en/v2/Git-Tools-Submodules), a repository inside another one | give the folder of the submodule: `flowdox path/to/your/repo/submodule`. It is drawn on its own. If the folder is empty, run `git submodule update --init` in the outer repository first |
+| a repository that contains submodules | give its main folder. The submodules are **not** drawn with it, so run flowdox once for each. The report lists Python imports from them as "not installed" |
+| not in git yet | run `git init` in its folder once |
+
+### Follow one result back to its source
+
+Open the list **End script ...** at the top left. It holds the files that no other file uses, usually the ones you start yourself. Pick one, and everything that does not lead to it disappears.
+
+### Find what is not documented
+
+The terminal and `report.md` list every function without a description, with file and line. On the page, each description says where it comes from: **[written]** is in the code, **[missing]** is not there yet.
+
+For the list alone, without drawings and without Graphviz:
+
+```
+flowdox path/to/your/repo --no-page --out path/to/results
+```
+
+### Keep the descriptions to read later
+
+Each run also saves all descriptions as text files, in the folder `descriptions` of your results. You do not need them to use the page. They are there to search all descriptions at once, or to give them to somebody as text.
+
+| In `descriptions` | What it has |
+|---|---|
+| `index.md` | the list of all files, start here |
+| `project/` | one file for each of your files: every function with its line number, its full description, and whether it is written or missing |
+| `library/` | one file for each library you use, such as `math.md`: the library's own description, the link to its online page, and where your code uses it |
+
+### Check that the drawings are right
+
+You should not have to trust a drawing. This compares each one with other tools that read the same code in their own way:
+
+```
+flowdox path/to/your/repo --out path/to/results --check
+```
+
+**You should see** a table at the end. This one is from `flowdox . --folders example/shop example/kettle --out results --check`:
+
+```
+Checks                                                       same   wrong   look yourself
+      Every statement is drawn once, Python (coverage.py)       4       0               0
+      Yes and no are not swapped, Python (PythonTA)             3       0               0
+      Order of the steps, Python (PythonTA)                     4       0               0
+      Lines between files, Python (pyreverse)                   1       0               0
+      Calls between functions, Python (pyan)                    2       0               0
+      Every statement is drawn once, C (Clang)                  3       0               1
+      ...
+```
+
+- **wrong** means that the drawing and the code differ. The report says where, for example "line 25 is missing in the drawing".
+- **look yourself** means **not verified, visual inspection required**. No tool could check this place, for example because a compiler leaves out one side of an `#if`. Open the drawing next to the code and compare: put the mouse on a box to see its lines in the code.
+
+Every function says on its page how it was checked. For C you also need [GCC](https://gcc.gnu.org) (on a Mac, the command `gcc` is Apple's Clang, [Homebrew](https://formulae.brew.sh/formula/gcc) has the real one), and often the compiler options of your project in a [settings file](docs/details.md#settings-file).
+
+### Print it
+
+Print the page from the browser. Menu and explanations are left out, and each sheet is one A4 page. Only very wide pipeline drawings do not fit.
+
+## Limits
+
+These are things flowdox cannot do yet:
+
+- **Not everything can be checked.** Functions with `try` or `match`, and parts of an `#if` that your build leaves out, need your eyes. They are marked.
+- **Python and C only.** C++ is not read.
+- **One repository at a time.** Submodules are not drawn together with the repository they are in.
+- **Only what is in the text of the code.** It does not see a file that is started by its name, or two scripts that are connected because one reads what the other saved.
+- **No hover text on methods of a variable**, such as `x.mean()`. What `x` is becomes known only when the code runs.
+- **Some C cannot be read**, when an `#if` cuts a statement in half. The report and the page say where.
+- **The full view of a large project is wide.** Use the list of end scripts instead.
+- **It uses the internet** to find links. The names of the libraries, and of the C functions that are not yours, are sent to their documentation sites. `--offline` turns this off.
+
+Tested on Windows 11 with Python and C projects, the largest with about 700 functions. On Ubuntu 24.04 and 26.04, the tests and the examples ran in Docker. On macOS 26 with Apple Silicon, they ran too, except the check of the step order in C, because no real GCC was installed there.
+
+## Read more
+
+| Page | What is in it |
+|---|---|
+| [docs/checks.md](docs/checks.md) | how the drawings are checked, and how to compare by hand |
+| [docs/details.md](docs/details.md) | results, settings file, where descriptions and links come from, how C is read |
+| [example/flowdox.toml](example/flowdox.toml) | a settings file with every option explained |
+| `flowdox --help` | all options of the command |
+
+## Who does what
+
+flowdox joins several tools. The ones that check are not the ones that draw:
+
+| Step | Python | C |
+|---|---|---|
+| **Make the drawing** | starts in the script [`py_reader.py`](flowdox/py_reader.py) | starts in the script [`c_reader.py`](flowdox/c_reader.py) |
+| Read the code | `ast`, part of Python | tree-sitter |
+| Find who calls whom | `symtable`, part of Python | the names tree-sitter finds, looked up in your files |
+| Find which file uses which | `import` lines | `#include` lines |
+| Describe library functions, with a link | the installed library, and the function index that Sphinx adds to documentation sites | the Linux man-pages |
+| Place the files | Graphviz, through Viz.js | the same |
+| Place the steps of a function | flowdox | the same |
+| **Check the drawing** (`--check`) | done by the script [`check_py.py`](flowdox/check_py.py) | done by the script [`check_c.py`](flowdox/check_c.py) |
+| Every statement is drawn once | coverage.py | Clang |
+| Yes and no are not swapped | PythonTA | Clang |
+| The steps are in the right order | PythonTA | GCC |
+| The lines between files are right | pyreverse | Clang |
+| The calls between functions are right | pyan | Clang |
+| All functions and decisions are found | covered by the first three checks | lizard |
+| What no tool can confirm | marked "not verified, visual inspection required" | the same |
+
+[How the checks work, and how to compare by hand](docs/checks.md).
+
+## Licence
+
+[GPL-3.0](LICENSE) or later. You may use, change and share it. If you pass on a changed version, it has to stay open under the same licence. Code that you only look at with flowdox is not affected.
+
+## References
+
+- **Style:** [code2flow](https://github.com/scottrogowski/code2flow) (Scott Rogowski), flowchart shapes of [ISO 5807](https://www.iso.org/standard/11955.html), rows after [Coffman and Graham, 1972](https://doi.org/10.1007/BF00288685)
+- **Drawing:** [Graphviz](https://graphviz.org), [Viz.js](https://github.com/mdaines/viz-js) (Mike Daines)
+- **Reading code:** [Python `ast`](https://docs.python.org/3/library/ast.html) and [`symtable`](https://docs.python.org/3/library/symtable.html), [tree-sitter](https://tree-sitter.github.io) with [tree-sitter-c](https://github.com/tree-sitter/tree-sitter-c)
+- **Descriptions and links:** [Sphinx](https://www.sphinx-doc.org), [Linux man-pages](https://man7.org/linux/man-pages/)
+- **Checks:** [coverage.py](https://coverage.readthedocs.io) (Ned Batchelder), [PythonTA](https://github.com/pyta-uoft/pyta) (University of Toronto), [pyreverse](https://github.com/pylint-dev/pylint) (Pylint), [pyan](https://github.com/Technologicat/pyan) (Juha Jeronen and others), [Clang](https://clang.llvm.org), [GCC](https://gcc.gnu.org), [lizard](https://github.com/terryyin/lizard) (Terry Yin)
+- **Also compared:** [pyflowchart](https://github.com/cdfmlr/pyflowchart) (CDFMLR)

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flowdox"
+version = "0.2.0"
+description = "Flowcharts and call trees of a Python or C repository on A4 sheets, with a report of missing descriptions and links"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{name = "Vlad Cnejevici"}]
+dependencies = ["tree-sitter>=0.23", "tree-sitter-c>=0.23"]
+
+[project.optional-dependencies]
+check = ["python-ta[cfg]>=2.14", "coverage>=7.6", "pylint", "pyan3", "lizard", "libclang"]
+test = ["pytest"]
+
+[project.scripts]
+flowdox = "flowdox.cli:main"
+
+[tool.setuptools]
+packages = ["flowdox"]
+
+[tool.setuptools.package-data]
+flowdox = ["viz/viz.mjs", "viz/package.json"]
