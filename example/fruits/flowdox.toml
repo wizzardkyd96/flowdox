@@ -1,0 +1,69 @@
+# Settings for the view with one row per step and one column per topic. Copy this file for your own project.
+# Every other option is explained in example/flowdox.toml, every rule in docs/details.md
+
+# the git repository, relative to this file or absolute, and the folders in it to draw
+root = "../.."
+folders = ["example/fruits/"]
+
+[dataflow]
+# required: the folder of each step, in the order the data goes. A script belongs to the row its folder ends with.
+# The hover text of a row is the first line of the __init__.py in that folder
+rows = ["load", "features", "train", "evaluate", "plot"]
+# optional: a name for the files everything starts from, the green box on top.
+# A script that opens them says this name in the part "Reads:" of its docstring
+source = "raw data"
+# optional: more library functions that open a file, for --check. Usual ones such as open and json.load are known
+# opens = ["openpyxl.load_workbook"]
+
+# optional: hover texts, one for the source and one for each column. Their order is the order of the columns, from left to right.
+# A text for a row, such as "load", replaces the one of its folder
+[dataflow.texts]
+"raw data" = "fruits.csv, made-up measurements of apples, lemons and pears"
+"Fruits" = "what we know about each fruit"
+"Average" = "a model that compares with the average fruit of each kind"
+"Neighbours" = "a model that compares with the most similar fruits"
+"Comparison" = "which model is better"
+
+# one part for each script: a short ID, its column (group) and where it is.
+# optional: helper = true puts a script below the rows, without arrows. So does a folder that is no row, as for folders.py.
+# optional: column = "..." puts a script into the column of another group
+
+[[script]]
+id = "A1"
+group = "Shared"
+path = "example/fruits/folders.py"
+
+[[script]]
+id = "B1"
+group = "Fruits"
+path = "example/fruits/load/load_fruits.py"
+
+[[script]]
+id = "B2"
+group = "Fruits"
+path = "example/fruits/features/extract_features.py"
+
+[[script]]
+id = "B3"
+group = "Fruits"
+path = "example/fruits/plot/plot_features.py"
+
+[[script]]
+id = "C1"
+group = "Average"
+path = "example/fruits/train/train_average.py"
+
+[[script]]
+id = "D1"
+group = "Neighbours"
+path = "example/fruits/train/train_neighbours.py"
+
+[[script]]
+id = "E1"
+group = "Comparison"
+path = "example/fruits/evaluate/evaluate_models.py"
+
+[[script]]
+id = "E2"
+group = "Comparison"
+path = "example/fruits/plot/plot_scores.py"

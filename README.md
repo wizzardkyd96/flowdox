@@ -132,38 +132,38 @@ Open the list **End script ...** at the top left. It holds the files that no oth
 
 ### Find your way in a large project
 
-With more than 40 files, **Full view** starts with one box per folder. Click a folder to open it: its files are in the middle, the folders it uses are above, the folders that use it are below. **All files** on the left still shows everything at once.
+With more than 40 files, **Full view** starts with one box per folder. [The exact rule, and how to change the number](docs/details.md#which-view-a-project-starts-with). Click a folder to open it: its files are in the middle, the folders it uses are above, the folders that use it are below. **All files** on the left still shows everything at once.
 
 In C, a file and its header are one box, such as `kettle.c + .h`. A line that goes up shows that files need each other in a circle, so there is no clear first one.
 
 ### See which script reads the results of which
 
-Many projects work in steps: read the files, count, compare, draw. The scripts are then connected by the files they save, and that is not visible in the imports. With a small settings file, **Full view** shows the results instead of the imports. The repository has a small bakery to try it:
+Many projects work in steps: load the data, extract features, train a model, evaluate it, plot the results. The scripts are then connected by the files they save, and that is not visible in the imports. With a small settings file, **Full view** shows the results instead of the imports. The repository has an example that learns to tell apples, lemons and pears apart:
 
 ```
-flowdox example/bakery/flowdox.toml --out results
+flowdox example/fruits/flowdox.toml --out results
 ```
 
 Open `results/index.html`. **You should see** this first:
 
-![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. A small green box below a script names the file it saves. Arrows lead down from script to script, and a dot marks where a line splits](images/dataflow.png)
+![The data flow of the fruits. Five rows, load, features, train, evaluate and plot. Four columns, Fruits, Average, Neighbours and Comparison. A green box with the raw data is on top. Small green boxes below the scripts name the files they save, such as the two trained models. Arrows lead down from script to script, and dots mark where a line splits](images/dataflow.png)
 
 - **A row is a step, a column is a topic.** Read down a column to follow one topic. Put the mouse on a label to learn more about it.
-- **A small green box** is a file that one script saves and the next ones read. Put the mouse on it to see what the data is. Without such a box, the results are handed over directly.
+- **A small green box** is a file that one script saves and the next ones read, here the features, the two trained models and the scores. Put the mouse on it to see what the data is. Without such a box, the results are handed over directly.
 - **Put the mouse on a line** to see what it carries: data, functions and constants, each with its one-line description. After a dot, you see only what goes to the script at the end.
 - **Pick an end script** in the list to see only what leads to that one result.
 
-For your own project, name the folders of the steps in a [settings file](example/bakery/flowdox.toml), and say in each script where its data comes from and what it saves:
+For your own project, name the folders of the steps in a [settings file](example/fruits/flowdox.toml), and say in each script where its data comes from and what it saves:
 
 ```python
-"""Find the day with the most sold pieces.
+"""Train a model that remembers the average fruit of each kind.
 
-Reads: sold.json (written by count/count_sales.py)
-Saves: best.json  name of the day with the most sold pieces
+Reads: features.json (written by features/extract_features.py)
+Saves: average.json  the trained model, one average fruit per kind
 """
 ```
 
-What a docstring says can be wrong, so `--check` compares every arrow with the code. [All rules of this view](docs/details.md#the-data-flow-view).
+What a docstring says can be wrong, so `--check` compares every arrow with the code. [What you need for this view](docs/details.md#which-view-a-project-starts-with), and [all its rules](docs/details.md#the-data-flow-view).
 
 ### Find what is not documented
 
@@ -235,7 +235,7 @@ Tested on Windows 11 with Python and C projects, the largest with about 700 func
 | Page | What is in it |
 |---|---|
 | [docs/checks.md](docs/checks.md) | how the drawings are checked, and how to compare by hand |
-| [docs/details.md](docs/details.md) | results, settings file, where descriptions and links come from, how C is read |
+| [docs/details.md](docs/details.md) | results, settings file, which view a project starts with, where descriptions and links come from, how C is read |
 | [example/flowdox.toml](example/flowdox.toml) | a settings file with every option explained |
 | `flowdox --help` | all options of the command |
 
