@@ -5,6 +5,7 @@ Every arrow and box comes from the readers, this module only places them on the 
 import html
 import json
 
+from .dataflow import dataflow_sheet
 from .flow import Box
 from .layout import at, function_sheets, shape
 from .model import Project
@@ -33,6 +34,9 @@ svg .ttl{font:bold 13px Arial,sans-serif}.ln{fill:none;stroke:#333;stroke-width:
 [data-go]{cursor:pointer}[data-go]:hover .sh{stroke:#1a4f8b;stroke-width:2.4}.fn{fill:#1a4f8b;text-decoration:underline dotted;cursor:pointer}
 .k-ref .fn{fill:#fff}#tip{position:fixed;display:none;max-width:430px;background:#1f2933;color:#fff;padding:8px 11px;border-radius:5px;font-size:13px;line-height:1.4;pointer-events:none;z-index:9;box-shadow:0 2px 8px #0006}
 #tip i{display:block;color:#b8c4d0;font-style:normal;font-size:11.5px;margin-top:3px}.legend{display:flex;flex-wrap:wrap;gap:4px}.up{stroke:#c0392b;stroke-width:1.8}
+svg.fit{width:100%;height:auto}.band{fill:#f4f5f7}.tool{fill:#fbf6ea}.skip{fill:none;stroke:#d9720b;stroke-width:1.8}.dot{fill:#333}.skipdot{fill:#d9720b}
+svg .row{font:bold 13px Arial,sans-serif}svg .topic{font:bold 15px Arial,sans-serif}.lbl{cursor:help}svg .name{font:12.5px Arial,sans-serif}
+.flow:hover path{stroke-width:3.5}b.o{color:#b85c00}
 @page{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}svg.land{page:land}@media print{nav,.noprint,h1:has(+.noprint){display:none!important}body{background:#fff}main{padding:0}svg.sheet{margin:0;box-shadow:none;break-after:page}}
 """
 JS = """
@@ -103,7 +107,12 @@ def build(p: Project, only=()) -> str:
         out.append(f'<section id="{esc(key)}">{head}<div class="wrap">{"".join(sheets)}</div></section>')
 
     note = '<p class="dim noprint">Shared code on top, end script at the bottom. An arrow goes from a script to the one that imports it. ' \
-           'Links through saved files are not drawn. Same number in a black circle = same line on the other sheet. Red line up = two scripts import each other.</p>'
+           f'Links through saved files are {"in the view Data flow" if p.dataflow else "not drawn"}. Same number in a black circle = same line on the other sheet. Red line up = two scripts import each other.</p>'
+    if p.dataflow:
+        nav.append('<h3>Data flow</h3><a href="#flow">Steps and topics</a>')
+        section("flow", '<h1>Data flow</h1><p class="dim noprint">An arrow goes from a script to the one that reads its results. '
+                '<b class="o">Orange: a row is skipped.</b> Dot: the line splits. '
+                'Hover a label or a box to learn more, click a box to open it.</p>', [dataflow_sheet(p.dataflow, p.link)])
     for key, title, nodes, last in [("full", "Full view: all scripts", set().union(*(chain(p, s) for s in p.scripts)), ends),
                                     *((f"end:{s}", p.names[s], chain(p, s), [s]) for s in [*ends, *tools])]:
         section(key, f"<h1>{esc(title)}</h1>{note}", pipeline_sheets(p, nodes, title, p.names, p.link, last))
@@ -134,9 +143,10 @@ def build(p: Project, only=()) -> str:
                'Dashed border: one-liner not written in the code. Hover a box for its purpose, click it for its steps.</p>'
         section(p.link(rel)[1:], head, script_sheets(p.roots(rel), name) if p.functions(rel) else [])
     keys = sorted(p.used | set().union(*(chain(p, s) for s in p.scripts)))
-    tips = json.dumps({k: p.tip(k) for k in keys}, ensure_ascii=False).replace("</", "<\\/")
+    tips = json.dumps({k: p.tip(k) for k in keys} | (p.dataflow.tips() if p.dataflow else {}), ensure_ascii=False).replace("</", "<\\/")
     mark = '<svg width="0" height="0" style="position:absolute"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" ' \
-           'markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#333"/></marker></defs></svg>'
+           'markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#333"/></marker><marker id="o" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" ' \
+           'markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#d9720b"/></marker></defs></svg>'
     return f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Code review</title><style>{CSS}</style>{mark}' \
            f'<nav>{"".join(nav)}</nav><main>{"".join(out)}</main><div id="tip"></div><script>const TIPS={tips};{JS}</script></html>'
 

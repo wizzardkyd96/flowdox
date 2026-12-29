@@ -27,12 +27,16 @@ def findings(p) -> list:
             gaps.setdefault(key, []).append((name, f"{rel}:{line}"))
     links = [(rows[0][1], f"{why}: {', '.join(n for n, _ in rows)}") for (_, why), rows in gaps.items()]
     local = [(f"{p.where[n][0][0]}:{p.where[n][0][1]}", n) for n in p.local]
+    flow = [] if not p.dataflow else [
+        ("Data flow: label without a description", "rows: first line of the __init__.py of the folder, columns and the source: the settings file", p.dataflow.missing()),
+        ("Data flow: arrow that is not clear", "name the script that made the data in the docstring, for example 'Reads: totals.csv (written by count/count_sales.py)'", p.dataflow.problems)]
     return [
         ("Code that could not be read", "these places are missing or incomplete in the drawings", [(f"{f}:{n}", t) for f, n, t in p.problems]),
         ("No one-line description", "add a docstring or a comment above the function, first line = one sentence", missing),
         ("Description not on one line", "shorten the first sentence so that it fits one line, then a blank line", long),
         ("Library functions without link or description", "one line per library and reason, the place is the first use", links),
         ("Project import that could not be followed", "several files could be meant, or the name is made while the program runs", local),
+        *flow,
         (NOTE + "library functions that have no docstring themselves", "nothing to fix here, they have a link", silent),
     ]
 

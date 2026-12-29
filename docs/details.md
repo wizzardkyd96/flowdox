@@ -28,6 +28,36 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.
 
+## The data flow view
+
+It needs a settings file with the part `[dataflow]`. The one of the bakery, [example/bakery/flowdox.toml](../example/bakery/flowdox.toml), has every option.
+
+| On the page | Where it is written |
+|---|---|
+| Row, with its number | a folder named in `rows`. A script belongs to the row its folder ends with |
+| Hover text of a row | first line of the `__init__.py` in that folder, the place for it by [PEP 257](https://peps.python.org/pep-0257/). A text in the settings under `[dataflow.texts]` replaces it |
+| Column | the `group` of the scripts, or their `column` when they should stand in another one. The order is the one of the texts |
+| Hover text of a column or of the green box | in the settings under `[dataflow.texts]` |
+| Green box | `source`, the name for the files everything starts from |
+| Arrow | the part `Reads:` of a docstring. Every script of the project that is named there gets an arrow, and the green box gets one when its name is there |
+| Shared code at the bottom | scripts in no row, or with `helper = true` |
+
+`Reads:` goes on for all lines below it that are indented further. In C, it stands in the `/* */` comment at the top of the file:
+
+```python
+"""Work out which share of the baked pieces was left over.
+
+Reads: sold.json (written by count/count_sales.py)
+       left.json (written by count/count_leftovers.py)
+"""
+```
+
+A label without a text says **[missing]** when the mouse is on it. The report lists it, and also a script that does not say what it reads, a name that is not in the project, and an arrow that would go back up.
+
+An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also lists scripts of one column that use the same file name without an arrow. What has no trace is listed as "look yourself".
+
+The lines are placed on a grid, each on its cheapest free way ([Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222), with [A*](https://doi.org/10.1109/TSSC.1968.300136)). Two lines may cross, but never lie on each other.
+
 ## Where descriptions and links come from
 
 | | Description | Link |

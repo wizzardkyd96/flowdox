@@ -1,0 +1,61 @@
+# The data flow view: which script reads the results of which. Every other option is explained in example/flowdox.toml
+root = "../.."
+folders = ["example/bakery/"]
+
+[dataflow]
+# folder names, in the order the data goes. The hover text of a row is the first line of the __init__.py in its folder
+rows = ["read", "count", "compare", "draw"]
+# optional: the files everything starts from. A script that opens them says this name in the part "Reads:" of its docstring
+source = "data files"
+# optional: more library functions that open a file, for --check. Usual ones such as open and json.load are known
+# opens = ["openpyxl.load_workbook"]
+
+[dataflow.texts]
+# hover texts, as long as you like: one for the source and one for each column, from left to right. The columns are the groups of the scripts
+# below. A text for a row, such as "read", replaces the one of its folder
+"data files" = "till.csv and leftovers.csv"
+"Sales" = "how much was sold, and on which day the most"
+"Waste" = "how much was baked for nothing"
+
+# a script with helper = true, or in a folder that is no row, stands below the rows without arrows.
+# column = "..." puts a script into the column of another group
+
+[[script]]
+id = "A1"
+group = "Shared"
+path = "example/bakery/folders.py"
+
+[[script]]
+id = "B1"
+group = "Sales"
+path = "example/bakery/read/read_till.py"
+
+[[script]]
+id = "B2"
+group = "Sales"
+path = "example/bakery/count/count_sales.py"
+
+[[script]]
+id = "B3"
+group = "Sales"
+path = "example/bakery/compare/best_day.py"
+
+[[script]]
+id = "B4"
+group = "Sales"
+path = "example/bakery/draw/draw_sales.py"
+
+[[script]]
+id = "C1"
+group = "Waste"
+path = "example/bakery/count/count_leftovers.py"
+
+[[script]]
+id = "C2"
+group = "Waste"
+path = "example/bakery/compare/waste.py"
+
+[[script]]
+id = "C3"
+group = "Waste"
+path = "example/bakery/draw/draw_waste.py"

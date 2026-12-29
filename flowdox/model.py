@@ -9,6 +9,7 @@ import tomllib
 from pathlib import Path
 
 from .c_reader import CReader, available
+from .dataflow import DataFlow
 from .flow import fold
 from .library import lookup
 from .py_reader import PyReader
@@ -83,6 +84,7 @@ class Project:
         self.python, self.sites, self.offline = c.get("python") or self.find_python(), c.get("docs", {}), c.get("offline", False)
         # for the checks of C: options for both compilers, more for one of them, and the path of GCC
         self.c_options, self.clang_options, self.compiler = c.get("c_options", []), c.get("clang_options", []), c.get("gcc") or shutil.which("gcc") or ""
+        self.dataflow = DataFlow(self, c["dataflow"]) if c.get("dataflow") else None      # only with settings
         self.verdict = {}                                              # (file, function) -> how its steps were checked
         self.libs, self.used = {}, set()                               # used: keys of the hover texts the page needs
 

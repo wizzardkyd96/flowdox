@@ -1,4 +1,4 @@
-"""Tests on the two small example projects, one in Python and one in C."""
+"""Tests on the small example projects, two in Python and one in C."""
 import copy
 import shutil
 import subprocess
@@ -40,6 +40,12 @@ def project():
 def kettle():
     """Load the C example."""
     return Project({"root": str(HERE), "folders": ["example/kettle/"]})
+
+
+@pytest.fixture
+def bakery():
+    """Load the example with rows and columns."""
+    return Project(HERE / "example" / "bakery" / "flowdox.toml")
 
 
 def flat(steps):
@@ -313,3 +319,116 @@ def test_virtual_environment_is_skipped(tmp_path):
         (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / f).write_text("", encoding="utf-8")
     assert tracked(tmp_path) == ["environment.py", "shop.py"]
+
+
+def names(d):
+    """List the arrows of a data flow by the short names of the scripts."""
+    return {(Path(a).stem, Path(b).stem) for a, b in d.arrows}
+
+
+def test_dataflow_arrows(bakery):
+    """The arrows come from the docstrings, and the ones that leave out a row are known."""
+    d = bakery.dataflow
+    assert names(d) == {("", "read_till"), ("", "count_leftovers"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "waste"),
+                        ("count_leftovers", "waste"), ("count_sales", "draw_sales"), ("best_day", "draw_sales"), ("waste", "draw_waste")}
+    assert {(Path(a).stem, Path(b).stem) for a, b in d.arrows if d.skips(a, b)} == {("", "count_leftovers"), ("count_sales", "draw_sales")}
+    assert [Path(f).stem for f in d.helpers] == ["folders"] and not d.problems and not d.missing()
+
+
+def wires_are_right(d):
+    """Every arrow starts and ends at its box, no line runs through a box, and two lines never share a stretch."""
+    from flowdox import dataflow
+    w = dataflow.arrange(d)[0]
+    assert sorted((a, b) for _, a, b, _ in w.paths) == sorted(d.arrows)
+    owner = {}
+    for net, a, b, pts in w.paths:
+        (l, _, r, _), (tl, top, tr, _) = w.boxes[a], w.boxes[b]
+        end, before = (w.boxes[b][3], 1) if w.boxes[a][3] == w.boxes[b][3] else (top, -1)       # same height: from below
+        assert tl < pts[-1][0] < tr and pts[-1][1] == end and pts[-2] == (pts[-1][0], end + before)
+        mine = {q for n, _, _, other in w.paths if n == net and other is not pts for q in other}
+        assert pts[0] in mine or l < pts[0][0] < r and pts[0][1] == w.boxes[a][3]
+        assert not w.wall & set(pts[1:-1])
+        for link in zip(pts, pts[1:]):
+            assert owner.setdefault(frozenset(link), net) == net
+    dots = {q: net for net, q in w.dots()}
+    assert all(net == dots[q] for net, _, _, pts in w.paths for q in pts if q in dots)      # no other line passes through a dot
+    for net, _, _, pts in w.paths:                                                          # lines of two nets only cross, none turns there
+        others = {q for n, _, _, o in w.paths if n != net for q in o}
+        assert not others & set(dataflow.corners(pts))
+    return w
+
+
+def test_dataflow_lines(bakery):
+    """The lines of the example are placed right, with one dot where a line splits."""
+    assert len(wires_are_right(bakery.dataflow).dots()) == 1
+
+
+def many(tmp_path, reads, rows=4, wide=6):
+    """Make a project of rows with scripts that read from the scripts given by reads(row, column)."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    scripts = []
+    for r in range(rows):
+        (tmp_path / f"r{r}").mkdir()
+        for c in range(wide):
+            text = "".join(f"       r{a}/s{a}_{b}.py\n" for a, b in reads(r, c))
+            (tmp_path / f"r{r}" / f"s{r}_{c}.py").write_text(f'"""Do something.\n\nReads: raw files\n{text}"""\n', encoding="utf-8")
+            scripts.append({"id": f"R{r}{c}", "group": f"T{c // 2}", "path": f"r{r}/s{r}_{c}.py"})
+    return Project({"root": str(tmp_path), "script": scripts, "dataflow": {"rows": [f"r{r}" for r in range(rows)], "source": "raw files"}})
+
+
+def test_dataflow_crowded(tmp_path):
+    """Many crossing arrows get more room until all of them have a way of their own."""
+    wires_are_right(many(tmp_path, lambda r, c: [(r - 1, (c + k) % 6) for k in (0, 2, 5)] + ([(r - 2, c)] if r > 1 else []) if r else []).dataflow)
+
+
+def test_dataflow_same_row_and_later_row(tmp_path):
+    """A script stands below one of its row and column that it reads from, in another column beside it. A circle or an arrow back up is reported, not drawn."""
+    d = many(tmp_path, lambda r, c: {(1, 1): [(1, 0)], (0, 3): [(2, 3)], (2, 0): [(2, 1)], (2, 1): [(2, 0)], (3, 4): [(3, 0)], (1, 5): [(1, 0)]}.get((r, c), [])).dataflow
+    assert d.level["r1/s1_1.py"] == d.level["r1/s1_0.py"] + 1 and d.level["r3/s3_4.py"] == d.level["r3/s3_0.py"]
+    assert ("r2/s2_3.py", "r0/s0_3.py") not in d.arrows and ("r2/s2_0.py", "r2/s2_1.py") not in d.arrows
+    told = " ".join(t for _, t in d.problems)
+    assert "later row" in told and "read from each other" in told and len(d.missing()) == 4 + 3 + 1
+    wires_are_right(d)
+
+
+def test_dataflow_is_compared_with_the_code(bakery):
+    """An arrow without a trace in the code is found, and a common file name without an arrow too."""
+    from flowdox.dataflow import arrows_in_code
+    good = arrows_in_code(bakery, check.Part("", ""))
+    assert good.same == 9 and not good.look
+    b = "example/bakery/"
+    bakery.dataflow.arrows.remove((b + "count/count_sales.py", b + "compare/best_day.py"))
+    bakery.dataflow.arrows.append((b + "count/count_leftovers.py", b + "compare/best_day.py"))
+    told = " ".join(t for _, t in arrows_in_code(bakery, check.Part("", "")).look)
+    assert "no common file name" in told and "waste.py" not in told and "the same file name as example/bakery/count/count_sales.py (sold.json)" in told
+
+
+def test_dataflow_of_c(tmp_path):
+    """In C, the comment at the top of the file says what is read."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for f, text in {"in/a.c": '/* Get it.\n *\n * Reads: raw files\n */\nvoid a(void)\n{\n    fopen("x.txt", "r");\n}\n',
+                    "out/b.c": "/* Show it.\n *\n * Reads: numbers\n *        in/a.c\n * Prints: in/none.c\n */\nvoid b(void)\n{\n}\n"}.items():
+        (tmp_path / f).parent.mkdir()
+        (tmp_path / f).write_text(text, encoding="utf-8")
+    d = Project({"root": str(tmp_path), "dataflow": {"rows": ["in", "out"], "source": "raw files"}}).dataflow
+    assert d.arrows == [("", "in/a.c"), ("in/a.c", "out/b.c")]
+
+
+def test_opening_for_writing_is_not_reading(tmp_path):
+    """A script that only saves a file does not count as one that opens its data."""
+    from flowdox.dataflow import opens_to_read
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for name, mode in (("a", '"w"'), ("b", 'mode="wb"'), ("c", '"rb"')):
+        (tmp_path / f"{name}.py").write_text(f'def f():\n    open("x.txt", {mode})\n', encoding="utf-8")
+    p = Project({"root": str(tmp_path)})
+    assert [opens_to_read(p, f"{n}.py") for n in "abc"] == [False, False, True]
+
+
+@needs_graphviz
+def test_dataflow_page(bakery, project):
+    """The view comes first on the page, its boxes open the scripts. Without the settings there is no such view."""
+    page = build(bakery)
+    assert page.index('<section id="flow">') < page.index('<section id="full">') and "how much was baked" not in page[:page.index("const TIPS=")]
+    assert '"label:column:Waste": ["Waste", "how much was baked for nothing", "written", ""]' in page and 'data-k="label:files"' in page
+    assert 'data-s="example/bakery/compare/waste.py" data-k="example/bakery/compare/waste.py" data-go="#C2"' in page
+    assert '<section id="flow">' not in build(project)

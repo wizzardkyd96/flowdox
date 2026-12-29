@@ -10,6 +10,7 @@ Those last ones are never hidden: the report lists them and the page asks the re
     lines between files                Python: pyreverse (https://pylint.readthedocs.io), C: Clang (https://pypi.org/project/libclang/)
     calls between functions            Python: pyan (https://github.com/Technologicat/pyan), C: Clang
     functions and their decisions      C: lizard (https://github.com/terryyin/lizard)
+    arrows of the data flow            from docstrings, compared with the file names and functions in the code
 """
 import re
 from collections import Counter
@@ -150,12 +151,15 @@ def differences(ours: dict, theirs: dict, tool: str) -> list:
 def run(p) -> list[Part]:
     """Run all checks that fit the languages of the project, and note for every function how its steps were checked."""
     from . import check_c, check_py
+    from .dataflow import arrows_in_code
     parts = []
     names = {p.reader[f].name for f in p.review}
     if "Python" in names:
         parts += [check_py.statements(p), *check_py.order(p), check_py.imports(p), check_py.calls(p)]
     if "C" in names:
         parts += [*check_c.clang(p), check_c.order(p), check_c.decisions(p)]
+    if p.dataflow:
+        parts.append(arrows_in_code(p, Part("Arrows of the data flow", "file names and functions in the code")))
     found = {}
     for x in parts:
         for rel, q, state, why in x.notes:

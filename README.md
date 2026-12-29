@@ -136,6 +136,33 @@ The folder has to be in a git repository, because flowdox asks git which files b
 
 Open the list **End script ...** at the top left. It holds the files that no other file uses, usually the ones you start yourself. Pick one, and everything that does not lead to it disappears.
 
+### See which script reads the results of which
+
+Many projects work in steps: read the files, count, compare, draw. The scripts are then connected by the files they save, and that is not visible in the imports. The view **Data flow** shows it. The repository has a small bakery to try it:
+
+```
+flowdox example/bakery/flowdox.toml --out results
+```
+
+Open `results/index.html`. **You should see** this first:
+
+![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. Arrows lead down from script to script, two of them are orange because they skip a row, and a dot marks where a line splits](images/dataflow.png)
+
+- **A row is a step, a column is a topic.** Read down a column to follow one topic. Put the mouse on a label to learn more about it.
+- **Orange** means that the arrow skips a row. Here, `count_leftovers` opens its file itself, without a script of the step "read".
+- **A dot** means that the line splits. Lines that cross without a dot are not connected.
+
+For your own project, name the folders of the steps in a [settings file](example/bakery/flowdox.toml), and say in each script where its data comes from:
+
+```python
+"""Find the day with the most sold pieces.
+
+Reads: sold.json (written by count/count_sales.py)
+"""
+```
+
+What a docstring says can be wrong, so `--check` compares every arrow with the code. [All rules of this view](docs/details.md#the-data-flow-view).
+
 ### Find what is not documented
 
 The terminal and `report.md` list every function without a description, with file and line. On the page, each description says where it comes from: **[written]** is in the code, **[missing]** is not there yet.
@@ -193,7 +220,7 @@ These are things flowdox cannot do yet:
 - **Not everything can be checked.** Functions with `try` or `match`, and parts of an `#if` that your build leaves out, need your eyes. They are marked.
 - **Python and C only.** C++ is not read.
 - **One repository at a time.** Submodules are not drawn together with the repository they are in.
-- **Only what is in the text of the code.** It does not see a file that is started by its name, or two scripts that are connected because one reads what the other saved.
+- **Only what is in the text of the code.** It does not see a file that is started by its name. That one script reads what another one saved is drawn only when the docstring says so, in the view Data flow.
 - **No hover text on methods of a variable**, such as `x.mean()`. What `x` is becomes known only when the code runs.
 - **Some C cannot be read**, when an `#if` cuts a statement in half. The report and the page say where.
 - **The full view of a large project is wide.** Use the list of end scripts instead.
@@ -223,12 +250,14 @@ flowdox joins several tools. The ones that check are not the ones that draw:
 | Describe library functions, with a link | the installed library, and the function index that Sphinx adds to documentation sites | the Linux man-pages |
 | Place the files | Graphviz, through Viz.js | the same |
 | Place the steps of a function | flowdox | the same |
+| Find who reads the results of whom | the docstrings | the comment at the top of the file |
 | **Check the drawing** (`--check`) | done by the script [`check_py.py`](flowdox/check_py.py) | done by the script [`check_c.py`](flowdox/check_c.py) |
 | Every statement is drawn once | coverage.py | Clang |
 | Yes and no are not swapped | PythonTA | Clang |
 | The steps are in the right order | PythonTA | GCC |
 | The lines between files are right | pyreverse | Clang |
 | The calls between functions are right | pyan | Clang |
+| The arrows of the data flow are right | flowdox, with the file names and functions in the code | the same |
 | All functions and decisions are found | covered by the first three checks | lizard |
 | What no tool can confirm | marked "not verified, visual inspection required" | the same |
 
@@ -240,7 +269,7 @@ flowdox joins several tools. The ones that check are not the ones that draw:
 
 ## References
 
-- **Style:** [code2flow](https://github.com/scottrogowski/code2flow) (Scott Rogowski), flowchart shapes of [ISO 5807](https://www.iso.org/standard/11955.html), rows after [Coffman and Graham, 1972](https://doi.org/10.1007/BF00288685)
+- **Style:** [code2flow](https://github.com/scottrogowski/code2flow) (Scott Rogowski), flowchart shapes of [ISO 5807](https://www.iso.org/standard/11955.html), rows after [Coffman and Graham, 1972](https://doi.org/10.1007/BF00288685), lines of the data flow after [Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222) and [Hart, Nilsson and Raphael, 1968](https://doi.org/10.1109/TSSC.1968.300136)
 - **Drawing:** [Graphviz](https://graphviz.org), [Viz.js](https://github.com/mdaines/viz-js) (Mike Daines)
 - **Reading code:** [Python `ast`](https://docs.python.org/3/library/ast.html) and [`symtable`](https://docs.python.org/3/library/symtable.html), [tree-sitter](https://tree-sitter.github.io) with [tree-sitter-c](https://github.com/tree-sitter/tree-sitter-c)
 - **Descriptions and links:** [Sphinx](https://www.sphinx-doc.org), [Linux man-pages](https://man7.org/linux/man-pages/)

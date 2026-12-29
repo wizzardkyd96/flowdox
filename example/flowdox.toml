@@ -11,6 +11,8 @@ not_users = ["/run_all.py"]
 # c_options = ["-DWITH_LOG", "-Iinclude"]
 # gcc = "C:/path/to/arm-none-eabi-gcc.exe"
 # clang_options = ["-target", "arm-none-eabi"]
+# optional: a view with one row per step and one column per topic, see example/bakery/flowdox.toml
+# [dataflow]
 # optional: more documentation sites that publish an objects.inv
 # [docs]
 # mne = "https://mne.tools/stable/"
