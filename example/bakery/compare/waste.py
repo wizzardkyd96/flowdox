@@ -2,6 +2,7 @@
 
 Reads: sold.json (written by count/count_sales.py)
        left.json (written by count/count_leftovers.py)
+Saves: waste.json  share left over per day, in percent
 """
 import json
 

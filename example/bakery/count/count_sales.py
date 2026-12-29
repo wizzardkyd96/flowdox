@@ -1,6 +1,7 @@
 """Add up the sold pieces of each day.
 
 Reads: the lines of the till (from read/read_till.py)
+Saves: sold.json  sold pieces per day
 """
 import json
 

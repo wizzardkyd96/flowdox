@@ -146,20 +146,20 @@ flowdox example/bakery/flowdox.toml --out results
 
 Open `results/index.html`. **You should see** this first:
 
-![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. A small green box below a script names the file it saves. Arrows lead down from script to script, two of them are orange because they skip a row, and a dot marks where a line splits](images/dataflow.png)
+![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. A small green box below a script names the file it saves. Arrows lead down from script to script, and a dot marks where a line splits](images/dataflow.png)
 
 - **A row is a step, a column is a topic.** Read down a column to follow one topic. Put the mouse on a label to learn more about it.
-- **A small green box** is a file that one script saves and the next ones read. Without such a box, the results are handed over directly.
-- **Put the mouse on a line** to see what the script at its end gets: files, functions and values. Before a dot, where a line still leads to several scripts, you see the list for each of them.
-- **Orange** means that the arrow skips a row. Here, `count_leftovers` opens its file itself, without a script of the step "read".
+- **A small green box** is a file that one script saves and the next ones read. Put the mouse on it to see what the data is. Without such a box, the results are handed over directly.
+- **Put the mouse on a line** to see what it carries: data, functions and constants, each with its one-line description. After a dot, you see only what goes to the script at the end.
 - **A dot** means that the line splits. Lines that cross without a dot are not connected.
 
-For your own project, name the folders of the steps in a [settings file](example/bakery/flowdox.toml), and say in each script where its data comes from:
+For your own project, name the folders of the steps in a [settings file](example/bakery/flowdox.toml), and say in each script where its data comes from and what it saves:
 
 ```python
 """Find the day with the most sold pieces.
 
 Reads: sold.json (written by count/count_sales.py)
+Saves: best.json  name of the day with the most sold pieces
 """
 ```
 

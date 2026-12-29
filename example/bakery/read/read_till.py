@@ -1,6 +1,7 @@
 """Read what the till has recorded.
 
-Reads: data files, data/till.csv
+Reads: data files
+       data/till.csv  one line per sale, with day, item and pieces
 """
 import csv
 

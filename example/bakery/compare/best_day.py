@@ -1,6 +1,7 @@
 """Find the day with the most sold pieces.
 
 Reads: sold.json (written by count/count_sales.py)
+Saves: best.json  name of the day with the most sold pieces
 """
 import json
 

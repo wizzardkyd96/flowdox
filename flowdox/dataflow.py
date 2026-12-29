@@ -22,6 +22,7 @@ from textwrap import wrap
 from .layout import esc
 
 G = 12                                                     # px per step of the grid
+EMPTY = ["", "", "", ""]                                   # a hover text without title, sentence, state and link
 SOURCE = ""                                                # stands for the box with the raw data
 READS = re.compile(r"^([ \t]*)Reads(?: \([^)\n]*\))?:")
 SCRIPT = re.compile(r"[\w./-]*\w\.(?:py|c|h)\b")
@@ -29,12 +30,30 @@ NAMED = re.compile(r"(?P<by>written\s+by\s+)?(?P<script>[\w./-]*\w\.(?:py|c|h)\b
 OPENS = re.compile(r"(^|\.)(open|fopen|load|loadtxt|genfromtxt|loadmat|memmap|imread|reader|DictReader|read_\w+)$")
 
 
+ROW = re.compile(r"^[ \t]*(?:[A-Z]\w*(?: \([^)\n]*\))?:[ \t]+)?(\S+(?: \S+)*\.[A-Za-z]\w{1,4})[ \t]{2,}(?!written\s+by)(\S.*?)[ \t]*$", re.M)
+
+
+def described(text) -> list:
+    """List the lines "file  what it is" of a text as (file, one-liner). At least two spaces stand between the two."""
+    return ROW.findall(text)
+
+
+def files(rows) -> list:
+    """Shorten the names of files to what tells them apart, without repeats."""
+    rows = list(dict.fromkeys(rows))
+    last = [n.rpartition("/")[2] for n, _ in rows]
+    return [[k if last.count(k) == 1 else "/".join(n.split("/")[-2:]), t] for k, (n, t) in zip(last, rows)]
+
+
+def plain(doc: str) -> str:
+    """Take the signs of a C comment off and keep the spaces after them."""
+    return re.sub(r"(?m)^[ \t]*(?:/\*+|\*+(?!/))|[ \t]*\*+/[ \t]*$", "", doc) if doc.lstrip().startswith("/*") else doc
+
+
 def reads(doc: str) -> str:
     """Give the parts of a docstring that say what the script reads: "Reads:" and the lines indented below it."""
-    if doc.lstrip().startswith("/*"):              # a C comment: take off its signs, keep the spaces after them
-        doc = re.sub(r"(?m)^[ \t]*(?:/\*+|\*+(?!/))|[ \t]*\*+/[ \t]*$", "", doc)
     out, depth = [], None
-    for text in doc.split("\n"):
+    for text in plain(doc).split("\n"):
         m = READS.match(text)
         if m:
             depth = len(m[1])
@@ -93,7 +112,7 @@ class DataFlow:
                 else:
                     found.append(f)
         names = []                                                     # the files named before "written by" belong to that script
-        for m in NAMED.finditer(text):
+        for m in NAMED.finditer(ROW.sub("", text)):
             if m["file"]:
                 names.append(m["file"])
                 continue
@@ -145,16 +164,20 @@ class DataFlow:
                     out = {max(o, n, key=len) if o == old else o: [*bs, b] if o == old else bs for o, bs in out.items()}
         return out
 
-    def received(self, a, b) -> list:
-        """List what one script gets from another one: files, functions and values, as (title, lines)."""
+    def about(self, a, name) -> str:
+        """Give the one-liner of a saved file: the line of the docstring of its script that starts with the name of the file."""
+        return next((t for n, t in described(plain(self.p.reader[a].full_doc(a))) if ("/" + n).endswith("/" + name) or ("/" + name).endswith("/" + n)), "")
+
+    def carries(self, a, targets) -> list:
+        """List what a piece of a line carries to the scripts behind it: data, functions and constants, as (title, [name, one-liner])."""
         p = self.p
         if a == SOURCE:
-            text = re.sub(r"^\s*Reads[^:]*:", "", reads(p.reader[b].full_doc(b)))
-            return [("Its docstring says", [x.strip() for x in text.split("\n") if x.strip()])]
-        names, own = sorted(p.taken(b).get(a, ())), p.functions(a)
-        say = lambda q: f"{q}()" + (f"  {p.line(a, q)[0]}" if p.line(a, q)[0] else "")
-        through, seen = {}, set()
-        todo = [(f, q) for f, qs in p.taken(b).items() if f != a for q in qs if q in p.functions(f)]
+            data = [r for b in targets for r in described(reads(p.reader[b].full_doc(b)))]
+        else:
+            data = [(n, self.about(a, n)) for n, bs in self.saved(a).items() if set(bs) & set(targets)]
+        names = {n for b in targets for n in p.taken(b).get(a, ())} if a else set()
+        own = p.functions(a) if a else {}
+        seen, todo = set(), [(f, q) for b in targets for f, qs in p.taken(b).items() if a and f != a for q in qs if q in p.functions(f)]
         while todo:                                                    # follow the calls of borrowed functions until they reach a
             f, q = todo.pop()
             if (f, q) in seen:
@@ -162,28 +185,12 @@ class DataFlow:
             seen.add((f, q))
             for g, k in p.reader[f].kids(f).get(q, ()):
                 if g == a:
-                    through.setdefault(k, f)
+                    names.add(k)
                 else:
                     todo.append((g, k))
-        parts = [("Files", self.files.get((a, b), [])), ("Functions", [say(q) for q in names if q in own]),
-                 ("Functions, through another script", [f"{q}()  through {Path(f).name}" for q, f in sorted(through.items()) if q not in names]),
-                 ("Values", [", ".join(n for n in names if n not in own)] if set(names) - set(own) else [])]
+        parts = [("Data", files(data)), ("Functions", [[q + "()", p.line(a, q)[0]] for q in sorted(names) if q in own]),
+                 ("Constants", [[", ".join(sorted(names - set(own))), ""]] if names - set(own) else [])]
         return [(t, rows) for t, rows in parts if rows]
-
-    def carries(self, a, targets) -> list:
-        """Give the hover text of a piece of a line: everything one script gets, or a short list for each script behind it."""
-        name = lambda f: Path(f).stem if f else self.source
-        if len(targets) == 1:
-            b, = targets
-            parts = self.received(a, b)
-            how = "opened here" if a == SOURCE else "read from saved files" if self.files.get((a, b)) else "handed over directly, no file in between"
-            return [f"{name(a)} \u2192 {name(b)}", how if parts else "nothing was found in the docstring or the code", "", "", parts]
-        brief = lambda b: [", ".join(re.split(r"  ", x)[0] for _, rows in self.received(a, b) for x in rows)] if a else []
-        return [f"{name(a)} \u2192 {len(targets)} scripts", "Follow the line to one script to see only its part.", "", "", [(name(b), brief(b)) for b in sorted(targets, key=list(self.row).index)]]
-
-    def skips(self, a, b) -> bool:
-        """Say whether an arrow leaves out a row."""
-        return self.row[b] - (self.row[a] if a else -1) > 1
 
     def label(self, k) -> tuple[str, str]:
         """Give the description of a row and its state: the text in the settings, else the docstring of its folder."""
@@ -210,6 +217,8 @@ class DataFlow:
         """List the labels without a description, with the place where it belongs."""
         out = [(f"{r}/__init__.py:1", f"row {r}") for k, r in enumerate(self.rows) if self.label(k)[1] == "missing"]
         out += [("settings:1", f"column {t}, under [dataflow.texts]") for t in self.topics if self.topic(t)[1] == "missing"]
+        out += [(f"{f}:1", f"saved file {n}") for f in self.row for n in self.saved(f) if not self.about(f, n)]
+        out += [(f"{b}:1", f"the files it opens from {self.source}") for a, b in self.arrows if a == SOURCE and not self.carries(a, [b])]
         return out + ([("settings:1", f"box {self.source}, under [dataflow.texts]")] if self.source and self.topic(self.source)[1] == "missing" else [])
 
 
@@ -487,7 +496,7 @@ def place(d, room, gap):
     far = lambda e: (d.level[e[1]] - (d.level[e[0]] if e[0] else 0), abs(sum(boxes[e[0]][::2]) - sum(boxes[e[1]][::2])) if e[0] else 0)
     for a, b in sorted(d.arrows, key=lambda e: (*far(e), e)):
         box = "saved:" + a if d.files.get((a, b)) else a
-        if not w.add((a, d.skips(a, b), box), a, b, box, a != SOURCE and d.level[a] == d.level[b]):
+        if not w.add((a, box), a, b, box, a != SOURCE and d.level[a] == d.level[b]):
             return None
     return w, names, left, width, title, rule, bands, y - room, start, right, bw, bh, gap
 
@@ -523,15 +532,17 @@ def dataflow_sheet(d, link) -> str:
         svg += f'<path class="ln" d="M{a} {rule}H{b}"/>'
     number, ends = {arrow: i for i, arrow in enumerate(d.arrows)}, {pts[-1] for *_, pts in w.paths}
 
-    def piece(key, tip, arrows, pts, skip=False, head=False):
+    def piece(key, tip, arrows, pts, head=False):
         """Draw a piece of a line, with a wider invisible one that is easier to hit with the mouse."""
-        d.hover[key] = tip
+        if tip:
+            d.hover[key] = tip
         way = "L".join(f"{x * G} {y * G}" for x, y in corners(pts))
-        return f'<g class="flow" data-k="{esc(key)}" data-r="{" ".join(str(number[x]) for x in arrows)}"><path class="{"skip" if skip else "ln"}" d="M{way}"' \
-               f'{f" marker-end={chr(34)}url(#{"o" if skip else "a"}){chr(34)}" if head else ""}/><path class="hit" d="M{way}"/></g>'
-    for (_, skip, _), a, bs, pts in w.pieces():
-        svg += piece("arrow:" + " ".join(str(number[a, b]) for b in bs), d.carries(a, bs), [(a, b) for b in bs], pts, skip, pts[-1] in ends)
-    svg += "".join(f'<circle class="{"skipdot" if net[1] else "dot"}" cx="{x * G}" cy="{y * G}" r="4"/>' for net, (x, y) in w.dots())
+        return f'<g class="flow" data-k="{esc(key)}" data-r="{" ".join(str(number[x]) for x in arrows)}"><path class="ln" d="M{way}"' \
+               f'{f" marker-end={chr(34)}url(#a){chr(34)}" if head else ""}/><path class="hit" d="M{way}"/></g>'
+    for _, a, bs, pts in w.pieces():
+        svg += piece("arrow:" + " ".join(str(number[a, b]) for b in bs), [*EMPTY, d.carries(a, bs) or [("Nothing found", [["", "neither in the docstring nor in the code"]])]],
+                     [(a, b) for b in bs], pts, pts[-1] in ends)
+    svg += "".join(f'<circle class="dot" cx="{x * G}" cy="{y * G}" r="4"/>' for _, (x, y) in w.dots())
 
     def box(f, x, y, cls):
         """Draw one script."""
@@ -544,14 +555,14 @@ def dataflow_sheet(d, link) -> str:
         svg += f'<g class="k-file lbl" data-k="label:files"><rect class="sh" x="{a * G}" y="{y * G}" width="{(b - a) * G}" height="{bh * G}" rx="3"/>' \
                f'{text_at((a + b) / 2 * G, y * G + bh * G / 2 + 4.5, d.source, "name", "middle")}</g>'
     for f in d.row:
-        if files := d.saved(f):
+        if saved := d.saved(f):
             l, y, r, b = w.boxes["saved:" + f]
-            plain = [n.rpartition("/")[2] for n in files]
-            more = f" + {len(plain) - 1}" if len(plain) > 1 else ""
-            t = (plain[0] if len(plain[0] + more) < 21 else plain[0][:19 - len(more)] + chr(8230)) + more
-            tip = [f"Saved by {Path(f).stem}", "Files on the disk, read by the next scripts.", "", "", [(n, ["read by " + ", ".join(Path(b).stem for b in bs)]) for n, bs in files.items()]]
+            first, more = next(iter(saved)).rpartition("/")[2], f" + {len(saved) - 1}" if len(saved) > 1 else ""
+            t = (first if len(first + more) < 21 else first[:19 - len(more)] + chr(8230)) + more
+            tip = [*EMPTY, [("Data", files([(n, d.about(f, n)) for n in saved]))]]
             mine = [(a, b) for a, b in d.arrows if a == f and d.files.get((a, b))]
-            svg += piece("saved:" + f, tip, mine, [((w.boxes[f][0] + w.boxes[f][2]) // 2, y - 2 + i) for i in range(3)], head=True)
+            svg += piece("", None, mine, [((w.boxes[f][0] + w.boxes[f][2]) // 2, y - 2 + i) for i in range(3)], head=True)
+            d.hover["saved:" + f] = tip
             svg += f'<g class="k-file lbl" data-k="{esc("saved:" + f)}" data-r="{" ".join(str(number[x]) for x in mine)}"><rect class="sh" x="{l * G}" y="{y * G}" width="{(r - l) * G}" height="{(b - y) * G}" rx="8"/>' \
                    f'{text_at((l + r) / 2 * G, (y + b) / 2 * G + 3.5, t, "saved", "middle")}</g>'
     svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call") for f in d.row)

@@ -28,7 +28,7 @@ def findings(p) -> list:
     links = [(rows[0][1], f"{why}: {', '.join(n for n, _ in rows)}") for (_, why), rows in gaps.items()]
     local = [(f"{p.where[n][0][0]}:{p.where[n][0][1]}", n) for n in p.local]
     flow = [] if not p.dataflow else [
-        ("Data flow: label without a description", "rows: first line of the __init__.py of the folder, columns and the source: the settings file", p.dataflow.missing()),
+        ("Data flow: label or file without a description", "rows: first line of the __init__.py of the folder, columns and the source: the settings file, a file: a line such as 'sold.json  sold pieces per day' in the docstring of the script that saves it", p.dataflow.missing()),
         ("Data flow: arrow that is not clear", "name the script that made the data in the docstring, for example 'Reads: totals.csv (written by count/count_sales.py)'", p.dataflow.problems)]
     return [
         ("Code that could not be read", "these places are missing or incomplete in the drawings", [(f"{f}:{n}", t) for f, n, t in p.problems]),
