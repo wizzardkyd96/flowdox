@@ -40,6 +40,8 @@ It needs a settings file with the part `[dataflow]`. The one of the bakery, [exa
 | Hover text of a column or of the green box | in the settings under `[dataflow.texts]` |
 | Green box | `source`, the name for the files everything starts from |
 | Arrow | the part `Reads:` of a docstring. Every script of the project that is named there gets an arrow, and the green box gets one when its name is there |
+| Small green box | the files in `Reads:` that stand before `written by` and the name of a script. The box is drawn below that script. A saved file that no script reads is not shown |
+| Hover text of a line | the files from `Reads:`. Functions and values come from the code: what the script at the end imports from the one at the start, and what it uses of it through other scripts |
 | Shared code at the bottom | scripts in no row, or with `helper = true` |
 
 `Reads:` goes on for all lines below it that are indented further. In C, it stands in the `/* */` comment at the top of the file:
@@ -54,7 +56,7 @@ Reads: sold.json (written by count/count_sales.py)
 
 A label without a text says **[missing]** when the mouse is on it. The report lists it, and also a script that does not say what it reads, a name that is not in the project, and an arrow that would go back up.
 
-An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also lists scripts of one column that use the same file name without an arrow. What has no trace is listed as "look yourself".
+An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also looks for the name of each saved file in the script that should write it, and lists scripts of one column that use the same file name without an arrow. A name that is put together from variables can not be found. What has no trace is listed as "look yourself".
 
 The lines are placed on a grid, each on its cheapest free way ([Lee, 1961](https://doi.org/10.1109/TEC.1961.5219222), with [A*](https://doi.org/10.1109/TSSC.1968.300136)). Two lines may cross, but never lie on each other.
 

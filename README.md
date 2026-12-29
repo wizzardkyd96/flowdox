@@ -146,9 +146,11 @@ flowdox example/bakery/flowdox.toml --out results
 
 Open `results/index.html`. **You should see** this first:
 
-![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. Arrows lead down from script to script, two of them are orange because they skip a row, and a dot marks where a line splits](images/dataflow.png)
+![The data flow of the bakery. Four rows, read, count, compare and draw. Two columns, Sales and Waste. A green box with the data files is on top. A small green box below a script names the file it saves. Arrows lead down from script to script, two of them are orange because they skip a row, and a dot marks where a line splits](images/dataflow.png)
 
 - **A row is a step, a column is a topic.** Read down a column to follow one topic. Put the mouse on a label to learn more about it.
+- **A small green box** is a file that one script saves and the next ones read. Without such a box, the results are handed over directly.
+- **Put the mouse on a line** to see what the script at its end gets: files, functions and values. Before a dot, where a line still leads to several scripts, you see the list for each of them.
 - **Orange** means that the arrow skips a row. Here, `count_leftovers` opens its file itself, without a script of the step "read".
 - **A dot** means that the line splits. Lines that cross without a dot are not connected.
 

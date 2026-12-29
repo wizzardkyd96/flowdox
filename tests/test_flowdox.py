@@ -342,11 +342,11 @@ def wires_are_right(d):
     assert sorted((a, b) for _, a, b, _ in w.paths) == sorted(d.arrows)
     owner = {}
     for net, a, b, pts in w.paths:
-        (l, _, r, _), (tl, top, tr, _) = w.boxes[a], w.boxes[b]
+        (l, _, r, _), (tl, top, tr, _) = w.boxes[net[2]], w.boxes[b]
         end, before = (w.boxes[b][3], 1) if w.boxes[a][3] == w.boxes[b][3] else (top, -1)       # same height: from below
         assert tl < pts[-1][0] < tr and pts[-1][1] == end and pts[-2] == (pts[-1][0], end + before)
         mine = {q for n, _, _, other in w.paths if n == net and other is not pts for q in other}
-        assert pts[0] in mine or l < pts[0][0] < r and pts[0][1] == w.boxes[a][3]
+        assert pts[0] in mine or l < pts[0][0] < r and pts[0][1] == w.boxes[net[2]][3]
         assert not w.wall & set(pts[1:-1])
         for link in zip(pts, pts[1:]):
             assert owner.setdefault(frozenset(link), net) == net
@@ -355,12 +355,49 @@ def wires_are_right(d):
     for net, _, _, pts in w.paths:                                                          # lines of two nets only cross, none turns there
         others = {q for n, _, _, o in w.paths if n != net for q in o}
         assert not others & set(dataflow.corners(pts))
+    pieces = w.pieces()                                                                     # cut at every split, nothing lost, nothing twice
+    assert sorted(x for n, _, _, pts in pieces for x in zip(pts, pts[1:])) == sorted(x for links in w.links.values() for x in links)
+    for net, a, b, pts in w.paths:
+        assert [bs for n, _, bs, q in pieces if n == net and q[-1] == pts[-1]] == [(b,)]
     return w
 
 
 def test_dataflow_lines(bakery):
     """The lines of the example are placed right, with one dot where a line splits."""
     assert len(wires_are_right(bakery.dataflow).dots()) == 1
+
+
+def test_dataflow_shows_what_is_handed_over(bakery):
+    """A line says what the script at its end gets, the part before a split lists it for each script."""
+    d, b = bakery.dataflow, "example/bakery/"
+    assert d.saved(b + "count/count_sales.py") == {"sold.json": [b + "compare/best_day.py", b + "draw/draw_sales.py", b + "compare/waste.py"]}
+    assert d.saved(b + "read/read_till.py") == {}
+    assert d.received(b + "read/read_till.py", b + "count/count_sales.py") == [("Functions", ["read_till()  Give one (day, item, pieces) per line of the till."])]
+    assert d.received(b + "count/count_leftovers.py", b + "compare/waste.py") == [("Files", ["left.json"])]
+    both = d.carries(b + "count/count_sales.py", (b + "compare/best_day.py", b + "compare/waste.py"))
+    assert both[0].endswith("2 scripts") and both[4] == [("best_day", ["sold.json"]), ("waste", ["sold.json"])]
+
+
+def test_dataflow_through_a_helper(tmp_path):
+    """A function that is used through a helper is named with the helper, an unused one of the same helper is not."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for f, text in {"r0/get.py": '"""Get."""\nLIMIT = 3\ndef load():\n    """Load it."""\ndef other():\n    """Do more."""\n', "help.py": "from r0.get import load, other\ndef both():\n    load()\ndef never():\n    other()\n",
+                    "r1/use.py": '"""Use.\n\nReads: notes.txt, numbers (r0/get.py)\n"""\nfrom help import both\nfrom r0.get import LIMIT\ndef main():\n    both()\n'}.items():
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text(text, encoding="utf-8")
+    d = Project({"root": str(tmp_path), "dataflow": {"rows": ["r0", "r1"]}}).dataflow
+    assert d.received("r0/get.py", "r1/use.py") == [("Functions, through another script", ["load()  through help.py"]), ("Values", ["LIMIT"])]
+    assert not d.files                                                 # notes.txt is not said to be written by get.py
+
+
+def test_dataflow_saved_files(tmp_path):
+    """The same file name in two folders is two files, the same file written with fewer folders is one."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for f, reads in {"r0/a.py": "", "r1/b.py": "out/list.json, days/<n>.csv", "r2/c.py": "nights/<n>.csv, list.json, days/<n>.csv"}.items():
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text(f'"""Do it.\n\nReads: {reads} written by r0/a.py\n"""\n' if reads else '"""Do it."""\n', encoding="utf-8")
+    d = Project({"root": str(tmp_path), "dataflow": {"rows": ["r0", "r1", "r2"]}}).dataflow
+    assert list(d.saved("r0/a.py").items()) == [("out/list.json", ["r1/b.py", "r2/c.py"]), ("days/<n>.csv", ["r1/b.py", "r2/c.py"]), ("nights/<n>.csv", ["r2/c.py"])]
 
 
 def many(tmp_path, reads, rows=4, wide=6):
@@ -370,7 +407,7 @@ def many(tmp_path, reads, rows=4, wide=6):
     for r in range(rows):
         (tmp_path / f"r{r}").mkdir()
         for c in range(wide):
-            text = "".join(f"       r{a}/s{a}_{b}.py\n" for a, b in reads(r, c))
+            text = "".join(f"       f{a}{b}.csv (written by r{a}/s{a}_{b}.py)\n" if b % 2 else f"       r{a}/s{a}_{b}.py\n" for a, b in reads(r, c))
             (tmp_path / f"r{r}" / f"s{r}_{c}.py").write_text(f'"""Do something.\n\nReads: raw files\n{text}"""\n', encoding="utf-8")
             scripts.append({"id": f"R{r}{c}", "group": f"T{c // 2}", "path": f"r{r}/s{r}_{c}.py"})
     return Project({"root": str(tmp_path), "script": scripts, "dataflow": {"rows": [f"r{r}" for r in range(rows)], "source": "raw files"}})

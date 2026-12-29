@@ -36,7 +36,9 @@ svg .ttl{font:bold 13px Arial,sans-serif}.ln{fill:none;stroke:#333;stroke-width:
 #tip i{display:block;color:#b8c4d0;font-style:normal;font-size:11.5px;margin-top:3px}.legend{display:flex;flex-wrap:wrap;gap:4px}.up{stroke:#c0392b;stroke-width:1.8}
 svg.fit{width:100%;height:auto}.band{fill:#f4f5f7}.tool{fill:#fbf6ea}.skip{fill:none;stroke:#d9720b;stroke-width:1.8}.dot{fill:#333}.skipdot{fill:#d9720b}
 svg .row{font:bold 13px Arial,sans-serif}svg .topic{font:bold 15px Arial,sans-serif}.lbl{cursor:help}svg .name{font:12.5px Arial,sans-serif}
-.flow:hover path{stroke-width:3.5}b.o{color:#b85c00}
+.hit{fill:none;stroke:transparent;stroke-width:13;pointer-events:stroke}.flow.lit path:not(.hit){stroke-width:3.2}.hot .flow:not(.lit) path:not(.hit),.hot circle{opacity:.25}
+svg .saved{font:10px Arial,sans-serif}#tip h5{margin:7px 0 1px;font-size:12px;color:#9fd0a4}#tip p{margin:0;font-size:12px;font-weight:normal;overflow-wrap:anywhere}
+b.o{color:#b85c00}
 @page{size:A4 portrait;margin:0}@page land{size:A4 landscape;margin:0}svg.land{page:land}@media print{nav,.noprint,h1:has(+.noprint){display:none!important}body{background:#fff}main{padding:0}svg.sheet{margin:0;box-shadow:none;break-after:page}}
 """
 JS = """
@@ -46,13 +48,18 @@ const s=document.getElementById(id);if(!s)return;$('section').forEach(e=>e.class
 $('nav a').forEach(e=>e.classList.toggle('on',decodeURIComponent(e.hash)==='#'+id));
 $('select').forEach(e=>e.value=$('option',e).some(o=>o.value===id)?id:'');scrollTo(0,0)}
 addEventListener('hashchange',show);$('select').forEach(e=>e.onchange=()=>location.hash=e.value);show();
-const box=document.getElementById('tip');
-document.addEventListener('mousemove',e=>{const at=q=>e.target.closest&&e.target.closest(q),k=at('[data-k]'),t=k&&TIPS[k.dataset.k],l=(at('[data-l]')||{dataset:{}}).dataset.l,id=(t?k.dataset.k:'')+'|'+l;
-if(!t&&!l){box.style.display='none';return}
-if(box.dataset.k!==id){box.dataset.k=id;box.innerHTML='<b></b><div></div><i></i><i></i>';
+const box=document.getElementById('tip');let last=null;
+function light(e){const now=e?e.dataset.r:null;if(now===last)return;last=now;$('.lit').forEach(x=>x.classList.remove('lit'));$('.hot').forEach(x=>x.classList.remove('hot'));
+if(!e||!now)return;const ids=now.split(' '),svg=e.closest('svg');svg.classList.add('hot');
+$('.flow',svg).forEach(x=>x.classList.toggle('lit',x.dataset.r.split(' ').some(i=>ids.includes(i))))}
+document.addEventListener('mousemove',e=>{const at=q=>e.target.closest&&e.target.closest(q),k=at('[data-k]'),t=k&&TIPS[k.dataset.k],r=at('[data-r]'),l=(at('[data-l]')||{dataset:{}}).dataset.l,id=(t?k.dataset.k:'')+'|'+l;
+light(r);if(!t&&!l){box.style.display='none';return}
+if(box.dataset.k!==id){box.dataset.k=id;box.innerHTML='<b></b><div></div><i></i><i></i><div></div>';
 if(l)box.children[3].textContent=(l.includes(' ')?'lines ':'line ')+l.split(' ').join(', ')+' in the code';
 if(t){box.children[0].textContent=t[0];box.children[1].textContent=t[1];
-box.children[2].textContent=t[2]==='library'?'from the library itself'+(t[3]?', click for the online documentation':''):'['+t[2]+']'+(t[3]?' click to open':'')}}
+box.children[2].textContent=t[2]==='library'?'from the library itself'+(t[3]?', click for the online documentation':''):(t[2]&&'['+t[2]+']')+(t[3]?' click to open':'');
+for(const [head,rows] of t[4]||[]){const add=(tag,x)=>box.children[4].append(Object.assign(document.createElement(tag),{textContent:x}));
+add('h5',head);rows.slice(0,12).forEach(x=>add('p',x));if(rows.length>12)add('p','... and '+(rows.length-12)+' more')}}}
 box.style.display='block';box.style.left=Math.min(e.clientX+14,innerWidth-box.offsetWidth-8)+'px';
 box.style.top=(e.clientY+18+box.offsetHeight>innerHeight?e.clientY-box.offsetHeight-10:e.clientY+18)+'px'});
 document.addEventListener('click',e=>{const f=e.target.closest('.fn'),g=e.target.closest('[data-go]'),t=f&&TIPS[f.dataset.k];
@@ -112,7 +119,7 @@ def build(p: Project, only=()) -> str:
         nav.append('<h3>Data flow</h3><a href="#flow">Steps and topics</a>')
         section("flow", '<h1>Data flow</h1><p class="dim noprint">An arrow goes from a script to the one that reads its results. '
                 '<b class="o">Orange: a row is skipped.</b> Dot: the line splits. '
-                'Hover a label or a box to learn more, click a box to open it.</p>', [dataflow_sheet(p.dataflow, p.link)])
+                'Small green box: files saved in between. Hover a line to see what the script at its end gets, click a box to open it.</p>', [dataflow_sheet(p.dataflow, p.link)])
     for key, title, nodes, last in [("full", "Full view: all scripts", set().union(*(chain(p, s) for s in p.scripts)), ends),
                                     *((f"end:{s}", p.names[s], chain(p, s), [s]) for s in [*ends, *tools])]:
         section(key, f"<h1>{esc(title)}</h1>{note}", pipeline_sheets(p, nodes, title, p.names, p.link, last))

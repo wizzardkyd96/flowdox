@@ -25,6 +25,7 @@ G = 12                                                     # px per step of the 
 SOURCE = ""                                                # stands for the box with the raw data
 READS = re.compile(r"^([ \t]*)Reads(?: \([^)\n]*\))?:")
 SCRIPT = re.compile(r"[\w./-]*\w\.(?:py|c|h)\b")
+NAMED = re.compile(r"(?P<by>written\s+by\s+)?(?P<script>[\w./-]*\w\.(?:py|c|h)\b)|(?P<file>[\w<>*./-]*[\w>*]\.[A-Za-z]\w{1,4}\b)")
 OPENS = re.compile(r"(^|\.)(open|fopen|load|loadtxt|genfromtxt|loadmat|memmap|imread|reader|DictReader|read_\w+)$")
 
 
@@ -60,7 +61,8 @@ class DataFlow:
         self.topics = list(dict.fromkeys(self.group[f] for f in p.review if f in self.row))
         order = list(self.texts)                                       # columns stand in the order of their texts
         self.topics.sort(key=lambda t: order.index(t) if t in order else len(order))
-        self.arrows, self.problems = [], []
+        self.arrows, self.problems, self.hover = [], [], {}
+        self.files = {}                                                # (writer, reader) -> the files between them
         for f in self.row:
             self.read(f)
         self.level = self.levels()
@@ -90,6 +92,14 @@ class DataFlow:
                     self.problems.append((f"{rel}:1", f"reads from {name}, which is in a later row, this arrow is not drawn"))
                 else:
                     found.append(f)
+        names = []                                                     # the files named before "written by" belong to that script
+        for m in NAMED.finditer(text):
+            if m["file"]:
+                names.append(m["file"])
+                continue
+            if m["by"] and names and (f := self.find(m["script"], rel)) in found:
+                self.files.setdefault((f, rel), []).extend(n for n in names if n not in self.files.get((f, rel), ()))
+            names = []
         if not found:
             self.problems.append((f"{rel}:1", "does not say where its data comes from"))
         self.arrows += [(f, rel) for f in found]
@@ -122,6 +132,55 @@ class DataFlow:
             start += max((depth[f] for f in mine), default=0) + 1
         return out
 
+    def saved(self, a) -> dict:
+        """Map the files a script saves for others, by their longest names, to the scripts that read them."""
+        out = {}
+        ends = lambda x, y: ("/" + x).endswith("/" + y)                  # one may be written with more folders than the other
+        for (w, b), names in self.files.items():
+            for n in names if w == a and (w, b) in self.arrows else ():
+                old = next((o for o in out if ends(o, n) or ends(n, o)), None)
+                if old is None:
+                    out[n] = [b]
+                else:                                                  # keep the place in the list, take the longer name
+                    out = {max(o, n, key=len) if o == old else o: [*bs, b] if o == old else bs for o, bs in out.items()}
+        return out
+
+    def received(self, a, b) -> list:
+        """List what one script gets from another one: files, functions and values, as (title, lines)."""
+        p = self.p
+        if a == SOURCE:
+            text = re.sub(r"^\s*Reads[^:]*:", "", reads(p.reader[b].full_doc(b)))
+            return [("Its docstring says", [x.strip() for x in text.split("\n") if x.strip()])]
+        names, own = sorted(p.taken(b).get(a, ())), p.functions(a)
+        say = lambda q: f"{q}()" + (f"  {p.line(a, q)[0]}" if p.line(a, q)[0] else "")
+        through, seen = {}, set()
+        todo = [(f, q) for f, qs in p.taken(b).items() if f != a for q in qs if q in p.functions(f)]
+        while todo:                                                    # follow the calls of borrowed functions until they reach a
+            f, q = todo.pop()
+            if (f, q) in seen:
+                continue
+            seen.add((f, q))
+            for g, k in p.reader[f].kids(f).get(q, ()):
+                if g == a:
+                    through.setdefault(k, f)
+                else:
+                    todo.append((g, k))
+        parts = [("Files", self.files.get((a, b), [])), ("Functions", [say(q) for q in names if q in own]),
+                 ("Functions, through another script", [f"{q}()  through {Path(f).name}" for q, f in sorted(through.items()) if q not in names]),
+                 ("Values", [", ".join(n for n in names if n not in own)] if set(names) - set(own) else [])]
+        return [(t, rows) for t, rows in parts if rows]
+
+    def carries(self, a, targets) -> list:
+        """Give the hover text of a piece of a line: everything one script gets, or a short list for each script behind it."""
+        name = lambda f: Path(f).stem if f else self.source
+        if len(targets) == 1:
+            b, = targets
+            parts = self.received(a, b)
+            how = "opened here" if a == SOURCE else "read from saved files" if self.files.get((a, b)) else "handed over directly, no file in between"
+            return [f"{name(a)} \u2192 {name(b)}", how if parts else "nothing was found in the docstring or the code", "", "", parts]
+        brief = lambda b: [", ".join(re.split(r"  ", x)[0] for _, rows in self.received(a, b) for x in rows)] if a else []
+        return [f"{name(a)} \u2192 {len(targets)} scripts", "Follow the line to one script to see only its part.", "", "", [(name(b), brief(b)) for b in sorted(targets, key=list(self.row).index)]]
+
     def skips(self, a, b) -> bool:
         """Say whether an arrow leaves out a row."""
         return self.row[b] - (self.row[a] if a else -1) > 1
@@ -145,7 +204,7 @@ class DataFlow:
         out = {f"row:{r}": [r, *self.label(k)] for k, r in enumerate(self.rows)} | {f"column:{t}": [self.short.get(t, t), *self.topic(t)] for t in self.topics}
         out["files"] = [self.source, *self.topic(self.source)]
         out["shared"] = ["shared code", "Helpers and tools that many scripts use. They are drawn without arrows.", "written"]
-        return {"label:" + k: [name, text or "no description", state, ""] for k, (name, text, state) in out.items()}
+        return self.hover | {"label:" + k: [name, text or "no description", state, ""] for k, (name, text, state) in out.items()}
 
     def missing(self) -> list:
         """List the labels without a description, with the place where it belongs."""
@@ -217,6 +276,11 @@ def arrows_in_code(p, part):
             part.look.append((f"{b}:1", f"reads {d.source}: no line that opens a file was found in the code"))
         else:
             part.look.append((f"{b}:1", f"reads from {a}: no common file name and no common function was found in the code"))
+    for a in d.row:
+        for n in d.saved(a):
+            plain = re.sub(r"<[^>]*>", "*", n.rpartition("/")[2])
+            if re.search(r"\w", plain.rpartition(".")[0]) and not same([plain], names[a]):
+                part.look.append((f"{a}:1", f"should save {n}, but this name was not found in its code"))
     for b in d.row:
         for a in d.row:
             if a != b and d.group[a] == d.group[b] and d.row[a] < d.row[b] and (a, b) not in d.arrows and shared(a, b):
@@ -261,13 +325,18 @@ class Wires:
         self.links = {}                                    # net -> set of (point, next point)
         self.paths = []
 
-    def add(self, net, a, b) -> bool:
-        """Find the cheapest way for one arrow and keep it. Say whether there was one."""
-        (l, _, r, bottom), (tl, top, tr, _) = self.boxes[a], self.boxes[b]
+    def add(self, net, a, b, start, up) -> bool:
+        """Find the cheapest way for one arrow and keep it. Say whether there was one.
+
+        The line leaves the box named start: the script itself, or the files it saves. up: both scripts have the same
+        height, so the line goes down, sideways and up into the box from below.
+        """
+        (l, _, r, bottom), (tl, top, tr, low) = self.boxes[start], self.boxes[b]
         mid, goal, heap, cost, back = (l + r) / 2, (tl + tr) / 2, [], {}, {}
-        up = self.boxes[b][3] == bottom                    # same height: down, sideways and up into the box from below
-        end = bottom if up else top
-        deep = next(y for y in range(bottom + 1, 10 ** 6) if y not in self.lanes) if up else top
+        end = low if up else top
+        lane = min((y for y in self.lanes if y > bottom), default=bottom)
+        deep = next(y for y in range(lane + 1, 10 ** 6) if y not in self.lanes) if up else top
+        high = min(bottom, end)                            # no line goes further up
         moves = (("D", 0, 1), ("L", -1, 0), ("R", 1, 0), *([("U", 0, -1)] if up else []))
         wide = a == SOURCE
 
@@ -278,7 +347,7 @@ class Wires:
                 heapq.heappush(heap, (c + abs(end - state[1]) + max(0, tl + 1 - state[0], state[0] - tr + 1), c, state))
         tree = {q for link in self.links.get(net, ()) for q in link}
         for x, y in tree:
-            if self.used[x, y] != (net, "X") and bottom + up < y < (deep if up else top - 1):
+            if self.used[x, y] != (net, "X") and (end + 1 if up else bottom) < y < (deep if up else top - 1):
                 push(1, (x, y, "*"), None)
         if not tree or wide:
             for x in range(l + 1, r):
@@ -297,7 +366,7 @@ class Wires:
                 if {way, new} in ({"L", "R"}, {"U", "D"}) or crossing and new != way:
                     continue
                 q = (x + dx, y + dy)
-                if dx and (y not in self.lanes or up and y == bottom + 1) or not bottom <= q[1] <= deep or not self.sides[0] <= q[0] <= self.sides[1] or q in tree or q in self.wall and not (q[1] == end and tl < q[0] < tr):
+                if dx and (y not in self.lanes or up and y == end + 1) or not high <= q[1] <= deep or not self.sides[0] <= q[0] <= self.sides[1] or q in tree or q in self.wall and not (q[1] == end and tl < q[0] < tr):
                     continue
                 there = self.used.get(q)
                 if there and (there[1] != ("H" if new in "DU" else "V") or q[1] == end):
@@ -320,6 +389,26 @@ class Wires:
         self.links.setdefault(net, set()).update(zip(pts, pts[1:]))
         self.paths.append((net, a, b, pts))
         return True
+
+    def pieces(self) -> list:
+        """Cut the lines where they split. Gives (net, script, the scripts behind this piece, points)."""
+        back = {(net, q): p for net, links in self.links.items() for p, q in links}
+        routes, behind, out = [], {}, {}
+        for net, a, b, pts in self.paths:
+            q, route = pts[-1], []
+            while (net, q) in back:
+                route.append((back[net, q], q))
+                q = back[net, q]
+            routes.append((net, a, route[::-1]))
+            for link in route:
+                behind.setdefault((net, link), set()).add(b)
+        for net, a, route in routes:
+            for link in route:
+                key = (net, a, tuple(sorted(behind[net, link])))
+                pts = out.setdefault(key, [link[0]])
+                if link[1] not in pts:
+                    pts.append(link[1])
+        return [(*key, pts) for key, pts in out.items()]
 
     def dots(self) -> list:
         """List the points where a line splits: three or more pieces of the same net meet."""
@@ -367,6 +456,8 @@ def place(d, room, gap):
     rule = 15 + 17 * max(len(v) for v in title.values())
     y = ceil(rule / G) + 2
     tops, bands, last = {}, [], max(d.level.values())
+    saves = {f: v for f in d.row if (v := d.saved(f))}
+    extra = {n: 4 * any(d.level[f] == n for f in saves) for n in range(last + 1)}          # room for the boxes with saved files
     if d.source:
         tops[0] = y
         bands.append(("FILES", "label:files", y, y + bh))
@@ -378,19 +469,25 @@ def place(d, room, gap):
         first = y
         for n in mine:
             tops[n] = y
-            y += bh + room
+            y += bh + extra[n] + room
         side = any(d.level[a] == d.level[b] == mine[-1] for a, b in d.arrows if a)      # the last height needs room for lines below it
-        bands.append((tag(d, k), f"label:row:{name}", first, y - room))
+        bands.append((tag(d, k), f"label:row:{name}", first, tops[mine[-1]] + bh))
         y += room * (side and k == d.row[max(d.level, key=d.level.get)])
     boxes = {f: (l := left[d.group[f]] + slot[f] * (bw + gap), tops[d.level[f]], l + bw, tops[d.level[f]] + bh) for f in d.row}
     if d.source:
         boxes[SOURCE] = (start, tops[0], right - gap - 1, tops[0] + bh)
+    for f in saves:
+        l, _, r, b = boxes[f]
+        boxes["saved:" + f] = (l + 2, b + 2, r - 2, b + 4)                # narrower, so that a line can pass beside it
     order = sorted(tops)
-    lanes = {v for n, m in zip(order, order[1:]) for v in range(tops[n] + bh + 1, tops[m] - 1)} | set(range(tops[last] + bh + 1, y - room))
+    lanes = {v for n, m in zip(order, order[1:]) for v in range(tops[n] + bh + extra[n] + 1, tops[m] - 1)} | set(range(tops[last] + bh + extra[last] + 1, y - room))
     w = Wires(boxes, lanes)
+    for f in saves:
+        w.used |= {((boxes[f][0] + boxes[f][2]) // 2, boxes[f][3] + i): (("saved", f), "X") for i in range(3)}
     far = lambda e: (d.level[e[1]] - (d.level[e[0]] if e[0] else 0), abs(sum(boxes[e[0]][::2]) - sum(boxes[e[1]][::2])) if e[0] else 0)
     for a, b in sorted(d.arrows, key=lambda e: (*far(e), e)):
-        if not w.add((a, d.skips(a, b)), a, b):
+        box = "saved:" + a if d.files.get((a, b)) else a
+        if not w.add((a, d.skips(a, b), box), a, b, box, a != SOURCE and d.level[a] == d.level[b]):
             return None
     return w, names, left, width, title, rule, bands, y - room, start, right, bw, bh, gap
 
@@ -424,11 +521,16 @@ def dataflow_sheet(d, link) -> str:
         a, b = left[t] * G, (left[t] + width[t] * (bw + gap) - gap) * G
         svg += label(f"label:column:{t}", a, 0, b - a, rule, *(text_at((a + b) / 2, rule - 8 - 17 * (len(title[t]) - 1 - i), x, "topic", "middle") for i, x in enumerate(title[t])))
         svg += f'<path class="ln" d="M{a} {rule}H{b}"/>'
-    name = lambda f: Path(f).name if f else d.source
-    for (_, skip), a, b, pts in w.paths:
+    number, ends = {arrow: i for i, arrow in enumerate(d.arrows)}, {pts[-1] for *_, pts in w.paths}
+
+    def piece(key, tip, arrows, pts, skip=False, head=False):
+        """Draw a piece of a line, with a wider invisible one that is easier to hit with the mouse."""
+        d.hover[key] = tip
         way = "L".join(f"{x * G} {y * G}" for x, y in corners(pts))
-        svg += f'<g class="flow" data-a="{esc(a)}" data-b="{esc(b)}"><title>{esc(name(a))} to {esc(name(b))}</title>' \
-               f'<path class="{"skip" if skip else "ln"}" d="M{way}" marker-end="url(#{"o" if skip else "a"})"/></g>'
+        return f'<g class="flow" data-k="{esc(key)}" data-r="{" ".join(str(number[x]) for x in arrows)}"><path class="{"skip" if skip else "ln"}" d="M{way}"' \
+               f'{f" marker-end={chr(34)}url(#{"o" if skip else "a"}){chr(34)}" if head else ""}/><path class="hit" d="M{way}"/></g>'
+    for (_, skip, _), a, bs, pts in w.pieces():
+        svg += piece("arrow:" + " ".join(str(number[a, b]) for b in bs), d.carries(a, bs), [(a, b) for b in bs], pts, skip, pts[-1] in ends)
     svg += "".join(f'<circle class="{"skipdot" if net[1] else "dot"}" cx="{x * G}" cy="{y * G}" r="4"/>' for net, (x, y) in w.dots())
 
     def box(f, x, y, cls):
@@ -441,6 +543,17 @@ def dataflow_sheet(d, link) -> str:
         a, y, b, _ = w.boxes[SOURCE]
         svg += f'<g class="k-file lbl" data-k="label:files"><rect class="sh" x="{a * G}" y="{y * G}" width="{(b - a) * G}" height="{bh * G}" rx="3"/>' \
                f'{text_at((a + b) / 2 * G, y * G + bh * G / 2 + 4.5, d.source, "name", "middle")}</g>'
+    for f in d.row:
+        if files := d.saved(f):
+            l, y, r, b = w.boxes["saved:" + f]
+            plain = [n.rpartition("/")[2] for n in files]
+            more = f" + {len(plain) - 1}" if len(plain) > 1 else ""
+            t = (plain[0] if len(plain[0] + more) < 21 else plain[0][:19 - len(more)] + chr(8230)) + more
+            tip = [f"Saved by {Path(f).stem}", "Files on the disk, read by the next scripts.", "", "", [(n, ["read by " + ", ".join(Path(b).stem for b in bs)]) for n, bs in files.items()]]
+            mine = [(a, b) for a, b in d.arrows if a == f and d.files.get((a, b))]
+            svg += piece("saved:" + f, tip, mine, [((w.boxes[f][0] + w.boxes[f][2]) // 2, y - 2 + i) for i in range(3)], head=True)
+            svg += f'<g class="k-file lbl" data-k="{esc("saved:" + f)}" data-r="{" ".join(str(number[x]) for x in mine)}"><rect class="sh" x="{l * G}" y="{y * G}" width="{(r - l) * G}" height="{(b - y) * G}" rx="8"/>' \
+                   f'{text_at((l + r) / 2 * G, (y + b) / 2 * G + 3.5, t, "saved", "middle")}</g>'
     svg += "".join(box(f, w.boxes[f][0], w.boxes[f][1], "k-call") for f in d.row)
     y = bottom + 5
     if d.helpers:
