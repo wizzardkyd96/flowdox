@@ -298,6 +298,18 @@ def test_report(kettle):
     assert to_fix(findings(kettle))
 
 
+def test_script_without_a_page(tmp_path):
+    """A script that others use but that is not in the settings is in the report, and its hover text says why it has no link."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for f, text in {"shop.py": '"""Sell."""\nfrom prices import price\n', "prices.py": '"""Know the prices."""\ndef price():\n    """Give a price."""\n'}.items():
+        (tmp_path / f).write_text(text, encoding="utf-8")
+    row = {"id": "A1", "group": "A Shop"}
+    p = Project({"root": str(tmp_path), "script": [{**row, "path": "shop.py"}]})
+    assert p.pageless() == {"prices.py": ["shop.py"]} and "no page" in p.tip("prices.py")[2]
+    p = Project({"root": str(tmp_path), "script": [{**row, "path": "shop.py"}, {**row, "id": "A2", "path": "prices.py"}]})
+    assert not p.pageless() and p.tip("prices.py")[2:] == ["written", "#A2"]
+
+
 @needs_graphviz
 def test_command(tmp_path, capsys, monkeypatch):
     """The command works on a folder without settings, saves everything and never writes into the code base by itself."""

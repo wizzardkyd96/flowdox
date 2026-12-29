@@ -56,6 +56,8 @@ Saves: waste.json  share left over per day, in percent
 """
 ```
 
+Only the scripts listed in the settings have a page. One that they use but that is not listed is in the report, and its hover text says **no page**.
+
 A label without a text says **[missing]** when the mouse is on it. The report lists it, and also a file without a description, a script that does not say what it reads, a name that is not in the project, and an arrow that would go back up.
 
 An arrow is only as right as its docstring. `--check` looks for a trace of each one in the code: a file name both scripts use, or a function one takes from the other, directly or through one other script. It also looks for the name of each saved file in the script that should write it, and lists scripts of one column that use the same file name without an arrow. A name that is put together from variables can not be found. What has no trace is listed as "look yourself".

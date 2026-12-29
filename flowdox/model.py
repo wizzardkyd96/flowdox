@@ -168,7 +168,16 @@ class Project:
         rel, _, q = key.partition("::")
         text, state = self.line(rel, q or None)
         name = rel.split("/")[-1] + (f"  {q}" + ("" if self.functions(rel)[q].is_class else "()") if q else "")
-        return [name, text or "no description", state, self.link(rel, q or None)]
+        return [name, text or "no description", state if rel in self.review else f"{state}, no page: not in the settings", self.link(rel, q or None)]
+
+    def pageless(self) -> dict:
+        """Map the scripts of the folders that a script with a page uses, but that have no page themselves, to their users."""
+        out = {}
+        for user in self.review:
+            for f in self.taken(user):
+                if f not in self.review and f.startswith(self.folders):
+                    out.setdefault(f, []).append(user)
+        return out
 
     def link(self, rel, q=None) -> str:
         """Give the page address of a script or function, empty when it is not on the page."""

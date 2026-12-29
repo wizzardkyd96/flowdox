@@ -32,6 +32,7 @@ def findings(p) -> list:
         ("Data flow: arrow that is not clear", "name the script that made the data in the docstring, for example 'Reads: totals.csv (written by count/count_sales.py)'", p.dataflow.problems)]
     return [
         ("Code that could not be read", "these places are missing or incomplete in the drawings", [(f"{f}:{n}", t) for f, n, t in p.problems]),
+        ("Script without a page", "other scripts use it, but a click on it leads nowhere, add it to the settings", [(f"{f}:1", f"used by {len(u)}, such as {u[0]}") for f, u in p.pageless().items()]),
         ("No one-line description", "add a docstring or a comment above the function, first line = one sentence", missing),
         ("Description not on one line", "shorten the first sentence so that it fits one line, then a blank line", long),
         ("Library functions without link or description", "one line per library and reason, the place is the first use", links),
