@@ -236,7 +236,7 @@ flowdox joins several tools. The ones that check are not the ones that draw:
 
 ## Licence
 
-[GPL-3.0](LICENSE) or later. You may use, change and share it. If you pass on a changed version, it has to stay open under the same licence. Code that you only look at with flowdox is not affected.
+[MIT](LICENSE). You may use, change and share it, also in commercial projects, as long as the copyright notice stays with it. The tools flowdox works with are installed separately and keep their own licences.
 
 ## References
 
