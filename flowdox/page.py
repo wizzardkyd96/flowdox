@@ -9,7 +9,7 @@ from .dataflow import dataflow_sheet
 from .flow import Box
 from .layout import at, function_sheets, shape
 from .model import Project
-from .pipeline import MANY, Imports, by_folder, chain, folder, inside, pairs
+from .pipeline import Imports, by_folder, chain, folder, inside, pairs, start_view
 from .tree import script_sheets
 
 esc = html.escape
@@ -118,8 +118,7 @@ def build(p: Project, only=()) -> str:
         ends, tools = d.ends(), [s for s in [*ends, *tools] if s not in d.row]
         hover = d.tips()
     boxes = {} if d else pairs(p, set().union(*(chain(p, s) for s in p.scripts)))
-    folders = sorted({folder(k) for k in boxes})
-    folders = folders if len(boxes) > MANY and 1 < len(folders) < len(boxes) / 2 else []       # a large project starts with its folders
+    folders = sorted({folder(k) for k in boxes}) if start_view(p, boxes) == "folders" else []
     views = [("full", "Full view", d or Imports(p, by_folder(boxes) if folders else boxes, "full:", folders))]
     if folders:
         views.append(("all", "All files", Imports(p, boxes, "all:")))

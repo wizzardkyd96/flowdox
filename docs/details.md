@@ -28,7 +28,36 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.
 
-## The pipeline without settings
+## Which view a project starts with
+
+flowdox goes through these questions from top to bottom. The first yes decides what **Full view** shows:
+
+| Question | Full view |
+|---|---|
+| Does the settings file have the part `[dataflow]`? | **Steps and topics**: one row per step, one column per topic, for any number of files |
+| Are there more than 40 boxes, in at least 2 folders, with more than 2 boxes per folder on average? | **Folders**: one box per folder. A click opens it, and **All files** shows every file |
+| Neither? | **Files**: one box per file |
+
+A box is one file. In C, a file and its header count as one.
+
+| Number | Why | Change it |
+|---|---|---|
+| 40 boxes | our choice, by eye: above that, the lines are hard to follow | `max_files = 60` in the settings file |
+| 2 boxes per folder | with fewer, folders would not make the drawing simpler | `MIN_PER_FOLDER` in [`pipeline.py`](../flowdox/pipeline.py) |
+
+**Steps and topics are never guessed.** Which files use each other is in the code, but not in which order the steps come. You need:
+
+| What | Where | Without it |
+|---|---|---|
+| the folder of each step, in order | `rows` under `[dataflow]` in the settings file. **Required** | flowdox stops and says what is missing |
+| each script, with its column | a `[[script]]` with `id`, `group` and `path` in the settings file | every file with functions is drawn, and its folder is its column |
+| each script in the folder of its step | your project | it stands below the rows, as shared code |
+| what each script reads | `Reads:` in the docstring at the top of the script | no arrow, and a line in the report |
+| what each script saves | file name, at least two spaces, one sentence, in the same docstring | the green box shows only the file name, and a line in the report |
+
+[example/fruits](../example/fruits) has all of it, in a project that is small enough to read in a few minutes. Its [settings file](../example/fruits/flowdox.toml) is made to be copied.
+
+## The pipeline without steps and topics
 
 | What you see | Rule |
 |---|---|
@@ -36,14 +65,13 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 | Box with `.c + .h` | a C file and the header of the same name, the closest one when there are several |
 | Line that goes up | a circle: the files or folders need each other. As few lines as possible go up ([Eades, Lin and Smyth, 1993](https://doi.org/10.1016/0020-0190(93)90079-O)) |
 | Missing line | another file already leads there. The hover text of the box names it under **Also uses** |
-| Folders first | more than 40 boxes, in at least two folders with more than two boxes each on average |
 | White box | nothing to open, for example a header without functions |
 
 ## The data flow view
 
 With it, **Full view** shows the data flow, and the list **End script ...** shows only what leads to one script: its data, the scripts that make it, and the shared code all of them use. Without it, the same views are drawn from the imports, in the same style.
 
-It needs a settings file with the part `[dataflow]`. The one of the bakery, [example/bakery/flowdox.toml](../example/bakery/flowdox.toml), has every option.
+It needs a settings file with the part `[dataflow]`. The one of the fruits, [example/fruits/flowdox.toml](../example/fruits/flowdox.toml), has every option. [example/bakery](../example/bakery) is a second example.
 
 | On the page | Where it is written |
 |---|---|

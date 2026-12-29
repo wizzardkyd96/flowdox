@@ -17,7 +17,10 @@ from pathlib import Path
 
 from .dataflow import borrowed, name_boxes
 
-MANY, ROWS = 40, 14                                        # boxes in one view before folders replace them, lines in a hover text
+# Which view a project starts with, see start_view(). The numbers are our choice, by eye, not from a source
+MAX_FILES = 40                                             # up to this many boxes, every file is drawn. max_files in the settings changes it
+MIN_PER_FOLDER = 2                                         # folders need more boxes than this on average, else they would not simplify anything
+ROWS = 14                                                  # lines in a hover text
 
 
 def chain(repo, rel) -> set:
@@ -76,6 +79,20 @@ def by_folder(boxes) -> dict:
     for k, fs in boxes.items():
         out.setdefault("dir:" + folder(k), []).extend(fs)
     return out
+
+
+def start_view(p, boxes) -> str:
+    """Choose the full view of a project: "dataflow", "files" or "folders".
+
+    1. dataflow: the settings have a part [dataflow], for any number of files. It is never guessed, because the code does not
+       say in which order the steps come.
+    2. files: at most max_files boxes (a C file and its header are one box), or folders would not make it simpler.
+    3. folders: more than max_files boxes, in at least 2 folders with more than MIN_PER_FOLDER boxes each on average.
+    """
+    if p.dataflow:
+        return "dataflow"
+    n = len({folder(k) for k in boxes})
+    return "folders" if len(boxes) > p.max_files and n > 1 and len(boxes) > MIN_PER_FOLDER * n else "files"
 
 
 def inside(p, boxes, name) -> dict:

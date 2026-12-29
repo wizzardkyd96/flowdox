@@ -15,7 +15,7 @@ from flowdox.flow import Box, If, Loop, fold
 from flowdox.library import Entry
 from flowdox.model import Project
 from flowdox.page import build
-from flowdox.pipeline import Imports, by_folder, chain, inside, pairs
+from flowdox.pipeline import MAX_FILES, Imports, by_folder, chain, inside, pairs, start_view
 from flowdox.report import findings, to_fix
 
 HERE = Path(__file__).resolve().parent.parent
@@ -547,6 +547,32 @@ def test_large_project_starts_with_folders(tmp_path):
     wires_are_right(one)
     page = build(p)
     assert all(f'<section id="{x}">' in page for x in ("full", "all", "dir:low", "dir:mid", "dir:top")) and 'data-go="#dir:mid"' in page
+
+
+def test_start_view(bakery):
+    """The rules of the first view hold exactly at their limits."""
+    p = Project({"root": str(HERE), "folders": ["example/shop/"]})
+    boxes = lambda files, folders: {f"d{i % folders}/f{i}.py": [] for i in range(files)}
+    assert MAX_FILES == 40 and start_view(bakery, boxes(500, 5)) == "dataflow"
+    assert [start_view(p, boxes(*x)) for x in ((40, 2), (41, 2), (41, 1), (41, 20), (42, 21))] == ["files", "folders", "files", "folders", "files"]
+    p = Project({"root": str(HERE), "folders": ["example/shop/"], "max_files": 5})
+    assert [start_view(p, boxes(*x)) for x in ((5, 2), (6, 2))] == ["files", "folders"]
+    for wrong in (0, "40", True):
+        with pytest.raises(SystemExit):
+            Project({"root": str(HERE), "max_files": wrong})
+
+
+def test_fruits():
+    """The example for machine learning runs, and its settings and docstrings are complete."""
+    subprocess.run([sys.executable, "run_all.py"], cwd=HERE / "example" / "fruits", check=True, capture_output=True)
+    p = Project(HERE / "example" / "fruits" / "flowdox.toml")
+    d = p.dataflow
+    assert not d.problems and not d.missing() and not d.lends() and [Path(f).stem for f in d.helpers] == ["folders"]
+    assert d.topics == ["Fruits", "Average", "Neighbours", "Comparison"] and len(d.arrows) == 9
+    f = "example/fruits/"
+    assert d.carries(f + "train/train_average.py", [f + "evaluate/evaluate_models.py"]) == [
+        ("Data", [["average.json", "the trained model, one average fruit per kind"]]), ("Functions", [["predict_average()", "Name the kind whose average fruit is closest."]])]
+    wires_are_right(d)
 
 
 def test_code_taken_from_another_step(bakery):

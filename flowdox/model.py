@@ -12,6 +12,7 @@ from .c_reader import CReader, available
 from .dataflow import DataFlow
 from .flow import fold
 from .library import lookup
+from .pipeline import MAX_FILES
 from .py_reader import PyReader
 from .tree import NOTE, Node
 
@@ -59,6 +60,9 @@ class Project:
         self.root = (base / c["root"]).resolve()                       # an absolute root stays as it is
         self.folders, self.vendor = tuple(c.get("folders") or [""]), tuple(c.get("vendor", ()))
         self.not_users = tuple(c.get("not_users", ()))
+        self.max_files = c.get("max_files", MAX_FILES)
+        if type(self.max_files) is not int or self.max_files < 1:
+            raise SystemExit("max_files in the settings has to be a whole number from 1 on")
         files, self.readers, self.reader, self.problems = tracked(self.root), [], {}, []
         for cls in (PyReader, CReader):
             mine = [f for f in files if f.endswith(cls.suffixes)]
