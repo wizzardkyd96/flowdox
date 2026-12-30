@@ -38,7 +38,7 @@ flowdox goes through these questions from top to bottom. The first yes decides w
 | Are there more than 40 boxes, in at least 2 folders, with more than 2 boxes per folder on average? | **Folders**: one box per folder. A click opens it, and **All files** shows every file |
 | Neither? | **Files**: one box per file |
 
-A box is one file. In C, a file and its header count as one.
+A box is one file. In C, a file and its header count as one. To see the second case, draw [example/hotel](../example/hotel): 17 files in 5 folders, with a limit of 10.
 
 | Number | Why | Change it |
 |---|---|---|

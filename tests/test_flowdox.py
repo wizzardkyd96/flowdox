@@ -576,6 +576,20 @@ def test_fruits():
     wires_are_right(d)
 
 
+def test_hotel():
+    """The example with many files runs and starts with its folders, and with a higher limit it shows its files."""
+    subprocess.run([sys.executable, "open_hotel.py"], cwd=HERE / "example" / "hotel", check=True, capture_output=True)
+    settings = HERE / "example" / "hotel" / "flowdox.toml"
+    p = Project(settings)
+    boxes = pairs(p, p.scripts)
+    assert len(boxes) == 17 and len(by_folder(boxes)) == 5 and start_view(p, boxes) == "folders"
+    assert start_view(Project(settings, max_files=17), boxes) == "files"
+    names = Imports(p, by_folder(boxes), "").text()
+    assert names["dir:example/hotel/kitchen"] == ["kitchen/", "(4 files)"] and names["dir:example/hotel"] == ["hotel/", "(1 file)"]
+    page = build(p)
+    assert all(f'<section id="{x}">' in page for x in ("full", "all", "dir:example/hotel", "dir:example/hotel/kitchen"))
+
+
 def test_code_taken_from_another_step(bakery):
     """What a script takes from another step without an arrow is noted, but nothing to fix."""
     d = bakery.dataflow

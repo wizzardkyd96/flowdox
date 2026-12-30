@@ -132,7 +132,17 @@ Open the list **End script ...** at the top left. It holds the files that no oth
 
 ### Find your way in a large project
 
-With more than 40 files, **Full view** starts with one box per folder. [The exact rule, and how to change the number](docs/details.md#which-view-a-project-starts-with). Click a folder to open it: its files are in the middle, the folders it uses are above, the folders that use it are below. **All files** on the left still shows everything at once.
+A drawing with a hundred files is hard to follow. With more than 40 files, **Full view** therefore starts with one box per folder. The repository has a small hotel to try it. Its [settings file](example/hotel/flowdox.toml) lowers the limit to 10, so its 17 files are already too many:
+
+```
+flowdox example/hotel/flowdox.toml --out results
+```
+
+Open `results/index.html`. **You should see** this first:
+
+![The hotel as five boxes, one per folder: rooms, bookings, kitchen, bills and the main folder. Each box says how many files are in it. Arrows show which folder uses which](images/folders.png)
+
+Click a folder to open it: its files are in the middle, the folders it uses are above, the folders that use it are below. **All files** on the left still shows everything at once. [The exact rule, and how to change the number](docs/details.md#which-view-a-project-starts-with).
 
 In C, a file and its header are one box, such as `kettle.c + .h`. A line that goes up shows that files need each other in a circle, so there is no clear first one.
 

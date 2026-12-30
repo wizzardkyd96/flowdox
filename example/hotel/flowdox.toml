@@ -1,0 +1,9 @@
+# Settings for a project with many files: the full view starts with one box per folder, and a click opens it.
+# Every other option is explained in example/flowdox.toml, every rule in docs/details.md
+
+root = "../.."
+folders = ["example/hotel/"]
+
+# With more files than this, folders replace files. The usual limit is 40. It is 10 here, so that a small example can show it.
+# The hotel has 17 files in 5 folders. Set it to 17 to see all files at once.
+max_files = 10
