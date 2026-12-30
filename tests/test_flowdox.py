@@ -413,6 +413,21 @@ def test_dataflow_saved_files(tmp_path):
     assert ("r0/a.py:1", "saved file nights/<n>.csv") in d.missing() and ("r0/a.py:1", "saved file days/<n>.csv") not in d.missing()
 
 
+def test_dataflow_what_is_inside_a_file(tmp_path):
+    """The lists below a saved file are on its lines and on the box of the script that saves it, those of a read file are not."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    texts = {"r0/a.py": "Reads: raw.csv  the kettle\n           Signals: steam\n\nSaved:\n    tea.json   one cup\n        Signals: water level,\n            heat\n        Events: kettle clicks\n    list.json  all cups\n        (in order)",
+             "r1/b.py": "Reads: tea.json, list.json written by r0/a.py\n\nOutputs:\n    cup.png  one cup over time\n        Panels: heat, water level"}
+    for f, text in texts.items():
+        (tmp_path / f).parent.mkdir()
+        (tmp_path / f).write_text(f'"""Do it.\n\n{text}\n"""\n', encoding="utf-8")
+    d = Project({"root": str(tmp_path), "dataflow": {"rows": ["r0", "r1"]}}).dataflow
+    tea = ["tea.json", "one cup", [["Signals", "water level, heat"], ["Events", "kettle clicks"]]]
+    assert d.carries("r0/a.py", ["r1/b.py"]) == [("Data", [tea, ["list.json", "all cups"]])]
+    assert d.tip("r0/a.py")[-1] == [("Saves", [tea, ["list.json", "all cups"]])]
+    assert d.tip("r1/b.py")[-1] == [("Saves", [["cup.png", "one cup over time", [["Panels", "heat, water level"]]]])]
+
+
 def many(tmp_path, reads, rows=4, wide=6):
     """Make a project of rows with scripts that read from the scripts given by reads(row, column)."""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

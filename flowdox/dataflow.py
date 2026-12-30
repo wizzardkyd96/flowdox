@@ -34,16 +34,33 @@ OPENS = re.compile(r"(^|\.)(open|fopen|load|loadtxt|genfromtxt|loadmat|memmap|im
 ROW = re.compile(r"^[ \t]*(?:[A-Z]\w*(?: \([^)\n]*\))?:[ \t]+)?(\S+(?: \S+)*\.[A-Za-z]\w{1,4})[ \t]{2,}(?!written\s+by)(\S.*?)[ \t]*$", re.M)
 
 
+ITEM = re.compile(r"([A-Z][\w -]*):[ \t]+(\S.*)")            # "Events: door opens, light on" below the line of a file
+
+
 def described(text) -> list:
-    """List the lines "file  what it is" of a text as (file, one-liner). At least two spaces stand between the two."""
-    return ROW.findall(text)
+    """List the lines "file  what it is" of a text as (file, one-liner), with the lists "Name: a, b" indented below it as a third part."""
+    out, lines = [], text.split("\n")
+    indent = lambda s: len(s) - len(s.lstrip())
+    for i, s in enumerate(lines):
+        if not (m := ROW.match(s)):
+            continue
+        items = []
+        for below in lines[i + 1:]:
+            if not below.strip() or indent(below) <= indent(s) or ROW.match(below):
+                break
+            if k := ITEM.fullmatch(below.strip()):
+                items.append([k[1], k[2]])
+            elif items:                                                # the list goes on in the next line
+                items[-1][1] += " " + below.strip()
+        out.append((m[1], m[2], items) if items else (m[1], m[2]))
+    return out
 
 
 def files(rows) -> list:
     """Shorten the names of files to what tells them apart, without repeats."""
-    rows = list(dict.fromkeys(rows))
-    last = [n.rpartition("/")[2] for n, _ in rows]
-    return [[k if last.count(k) == 1 else "/".join(n.split("/")[-2:]), t] for k, (n, t) in zip(last, rows)]
+    rows = [r for i, r in enumerate(rows) if r not in rows[:i]]
+    last = [r[0].rpartition("/")[2] for r in rows]
+    return [[k if last.count(k) == 1 else "/".join(n.split("/")[-2:]), *t] for k, (n, *t) in zip(last, rows)]
 
 
 def plain(doc: str) -> str:
@@ -118,9 +135,11 @@ class DataFlow:
         d.helpers = [f for f in self.helpers if f in used]
         return d
 
-    def tip(self, _f) -> list:
-        """A script needs no hover text of its own, the one of its file is enough."""
-        return []
+    def tip(self, f) -> list:
+        """Give a script the hover text of its file and the list of what it saves."""
+        doc = plain(self.p.reader[f].full_doc(f))
+        out = [r for r in described(doc) if r not in described(reads(doc))] if f in self.row else []
+        return [*self.p.tip(f), [("Saves", files(out))]] if out else []
 
     def link(self, f) -> str:
         """Give the address a box opens."""
@@ -212,9 +231,9 @@ class DataFlow:
                     out = {max(o, n, key=len) if o == old else o: [*bs, b] if o == old else bs for o, bs in out.items()}
         return out
 
-    def about(self, a, name) -> str:
-        """Give the one-liner of a saved file: the line of the docstring of its script that starts with the name of the file."""
-        return next((t for n, t in described(plain(self.p.reader[a].full_doc(a))) if ("/" + n).endswith("/" + name) or ("/" + name).endswith("/" + n)), "")
+    def about(self, a, name) -> list:
+        """Give the one-liner of a saved file and its lists, from the line of the docstring of its script that starts with the name of the file."""
+        return next((t for n, *t in described(plain(self.p.reader[a].full_doc(a))) if ("/" + n).endswith("/" + name) or ("/" + name).endswith("/" + n)), [""])
 
     def carries(self, a, targets) -> list:
         """List what a piece of a line carries to the scripts behind it: data, functions and constants, as (title, [name, one-liner])."""
@@ -222,7 +241,7 @@ class DataFlow:
         if a == SOURCE:
             data = [r for b in targets for r in described(reads(p.reader[b].full_doc(b)))]
         else:
-            data = [(n, self.about(a, n)) for n, bs in self.saved(a).items() if set(bs) & set(targets)]
+            data = [(n, *self.about(a, n)) for n, bs in self.saved(a).items() if set(bs) & set(targets)]
         names = {n for b in targets for n in p.taken(b).get(a, ())} if a else set()
         seen, todo = set(), [(f, q) for b in targets for f, qs in p.taken(b).items() if a and f != a for q in qs if q in p.functions(f)]
         while todo:                                                    # follow the calls of borrowed functions until they reach a
@@ -262,7 +281,7 @@ class DataFlow:
         """List the labels without a description, with the place where it belongs."""
         out = [(f"{r}/__init__.py:1", f"row {r}") for k, r in enumerate(self.rows) if self.label(k)[1] == "missing"]
         out += [("settings:1", f"column {t}, under [dataflow.texts]") for t in self.topics if self.topic(t)[1] == "missing"]
-        out += [(f"{f}:1", f"saved file {n}") for f in self.row for n in self.saved(f) if not self.about(f, n)]
+        out += [(f"{f}:1", f"saved file {n}") for f in self.row for n in self.saved(f) if not self.about(f, n)[0]]
         out += [(f"{b}:1", f"the files it opens from {self.source}") for a, b in self.arrows if a == SOURCE and not self.carries(a, [b])]
         return out + ([("settings:1", f"box {self.source}, under [dataflow.texts]")] if self.source and self.topic(self.source)[1] == "missing" else [])
 
@@ -625,7 +644,7 @@ def dataflow_sheet(d) -> str:
             l, y, r, b = w.boxes["saved:" + f]
             first, more = next(iter(saved)).rpartition("/")[2], f" + {len(saved) - 1}" if len(saved) > 1 else ""
             t = (first if len(first + more) < 21 else first[:19 - len(more)] + chr(8230)) + more
-            tip = [*EMPTY, [("Data", files([(n, d.about(f, n)) for n in saved]))]]
+            tip = [*EMPTY, [("Data", files([(n, *d.about(f, n)) for n in saved]))]]
             mine = [(a, b) for a, b in d.arrows if a == f and d.files.get((a, b))]
             svg += piece("", None, mine, [((w.boxes[f][0] + w.boxes[f][2]) // 2, y - 2 + i) for i in range(3)], head=True)
             d.hover[d.key + "saved:" + f] = tip

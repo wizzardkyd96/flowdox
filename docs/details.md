@@ -83,6 +83,8 @@ It needs a settings file with the part `[dataflow]`. The one of the fruits, [exa
 | Arrow | the part `Reads:` of a docstring. Every script of the project that is named there gets an arrow, and the green box gets one when its name is there |
 | Small green box | the files in `Reads:` that stand before `written by` and the name of a script. The box is drawn below that script. A saved file that no script reads is not shown |
 | What a file is, on lines and green boxes | a line of the docstring with the name of the file, at least two spaces, and one sentence. For a saved file it stands in the script that saves it, for a file of the source below `Reads:` in the script that opens it |
+| What is inside a file | lines `Name: a, b, c` below the line of the file, indented further. The name is free, for example `Signals:` or `Panels:` |
+| Hover text of a script | its first line, and every file it describes with what is inside, without the ones below `Reads:` |
 | Functions and constants on a line | the code: what the script at the end imports from the one at the start, and the functions it uses through other scripts. The sentence is the first line of the docstring of the function |
 | Shared code at the bottom | scripts in no row, or with `helper = true` |
 
@@ -93,7 +95,8 @@ It needs a settings file with the part `[dataflow]`. The one of the fruits, [exa
 
 Reads: sold.json (written by count/count_sales.py)
        left.json (written by count/count_leftovers.py)
-Saves: waste.json  share left over per day, in percent
+Saves: waste.json  how much was baked for nothing
+           Stats: share left over per day (%), day with the most left over
 """
 ```
 
