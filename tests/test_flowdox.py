@@ -359,6 +359,7 @@ def wires_are_right(d):
         assert not w.wall & set(pts[1:-1])
         for link in zip(pts, pts[1:]):
             assert owner.setdefault(frozenset(link), net) == net
+    assert all(0 < x for _, _, _, pts in w.paths for x, _ in pts)                           # no line on the edge of the drawing
     dots = {q: net for net, q in w.dots()}
     assert all(net == dots[q] for net, _, _, pts in w.paths for q in pts if q in dots)      # no other line passes through a dot
     for net, _, _, pts in w.paths:                                                          # lines of two nets only cross, none turns there

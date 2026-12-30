@@ -167,12 +167,17 @@ class Imports:
             return f"#dir:{name}" if name in self.folders else ""
         return next((x for f in self.boxes[k] if (x := self.p.link(f))), "")
 
+    def inner(self, name) -> str:
+        """Leave out the start of a folder name that all of them share, when only one folder is drawn."""
+        top = self.p.folders[0].strip("/") if len(self.p.folders) == 1 else ""
+        return name.removeprefix(top + "/") if top and name != top else top.rpartition("/")[2] or name
+
     def text(self) -> dict:
         """Give the lines of text of every box."""
         out = name_boxes([k for k in self.row if ":" not in k])
         for k, fs in self.boxes.items():
             if ":" in k:
-                *up, last = k.partition(":")[2].split("/")
+                *up, last = self.inner(k.partition(":")[2]).split("/")
                 over = "/".join(up)
                 while len(over) > 18 and len(up) > 1:                  # leave out whole folders from the left
                     over, up = chr(8230) + "/" + "/".join(up[1:]), up[1:]

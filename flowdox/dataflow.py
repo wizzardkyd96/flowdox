@@ -514,7 +514,7 @@ def place(d, room, gap):
     bh = max(3, ceil((max(len(v) for v in names.values()) * 15 + 8) / G))
     slot, width = slots(d)
     named = any(d.rows)
-    start = 1 if not named else ceil(max(len(t) for t in ("SHARED CODE", *(tag(d, k) for k in range(len(d.rows))))) * 9 / G) + 3
+    start = 3 if not named else ceil(max(len(t) for t in ("SHARED CODE", *(tag(d, k) for k in range(len(d.rows))))) * 9 / G) + 3
     left, x = {}, start
     for t in d.topics:
         left[t] = x
