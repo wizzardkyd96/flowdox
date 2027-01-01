@@ -11,6 +11,7 @@ folders = ["example/fruits/"]
 rows = ["load", "features", "train", "evaluate", "plot"]
 # optional: a name for the files everything starts from, the green box on top.
 # A script that opens them says this name in the part "Reads:" of its docstring
+# A list, such as ["scales (csv)", "camera"], gives one box each
 source = "raw data"
 # optional: more library functions that open a file, for --check. Usual ones such as open and json.load are known
 # opens = ["openpyxl.load_workbook"]

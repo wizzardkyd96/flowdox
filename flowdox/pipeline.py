@@ -113,7 +113,7 @@ def inside(p, boxes, name) -> dict:
 class Imports:
     """Boxes of files and what they take from each other, in the form that dataflow_sheet() draws."""
 
-    source, rows, texts, short, files, helpers, topics = "", [""], {}, {}, {}, [], [""]
+    sources, rows, texts, short, files, helpers, topics = {}, [""], {}, {}, {}, [], [""]
 
     def __init__(self, p, boxes, key, folders=()):
         """Take the project, the boxes with their files, a key that keeps the hover texts of two views apart, and the folders that have a view."""

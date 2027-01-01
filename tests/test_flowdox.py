@@ -333,13 +333,13 @@ def test_virtual_environment_is_skipped(tmp_path):
 
 def names(d):
     """List the arrows of a data flow by the short names of the scripts."""
-    return {(Path(a).stem, Path(b).stem) for a, b in d.arrows}
+    return {(d.sources.get(a) or Path(a).stem, Path(b).stem) for a, b in d.arrows}
 
 
 def test_dataflow_arrows(bakery):
     """The arrows come from the docstrings."""
     d = bakery.dataflow
-    assert names(d) == {("", "read_till"), ("", "count_leftovers"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "waste"),
+    assert names(d) == {("data files", "read_till"), ("data files", "count_leftovers"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "waste"),
                         ("count_leftovers", "waste"), ("count_sales", "draw_sales"), ("best_day", "draw_sales"), ("waste", "draw_waste")}
     assert [Path(f).stem for f in d.helpers] == ["folders"] and not d.problems and not d.missing()
 
@@ -382,7 +382,7 @@ def test_dataflow_shows_what_a_line_carries(bakery):
     d, b = bakery.dataflow, "example/bakery/"
     assert d.saved(b + "count/count_sales.py") == {"sold.json": [b + "compare/best_day.py", b + "draw/draw_sales.py", b + "compare/waste.py"]}
     assert d.saved(b + "read/read_till.py") == {}
-    assert d.carries("", [b + "read/read_till.py"]) == [("Data", [["till.csv", "one line per sale, with day, item and pieces"]])]
+    assert d.carries("source:data files", [b + "read/read_till.py"]) == [("Data", [["till.csv", "one line per sale, with day, item and pieces"]])]
     assert d.carries(b + "read/read_till.py", [b + "count/count_sales.py"]) == [("Functions", [["read_till()", "Give one (day, item, pieces) per line of the till."]])]
     assert d.carries(b + "count/count_leftovers.py", [b + "compare/waste.py"]) == [("Data", [["left.json", "pieces left over per day"]])]
     assert d.carries(b + "count/count_sales.py", (b + "compare/best_day.py", b + "compare/waste.py")) == [("Data", [["sold.json", "sold pieces per day"]])]
@@ -426,6 +426,32 @@ def test_dataflow_what_is_inside_a_file(tmp_path):
     assert d.carries("r0/a.py", ["r1/b.py"]) == [("Data", [tea, ["list.json", "all cups"]])]
     assert d.tip("r0/a.py")[-1] == [("Saves", [tea, ["list.json", "all cups"]])]
     assert d.tip("r1/b.py")[-1] == [("Saves", [["cup.png", "one cup over time", [["Panels", "heat, water level"]]]])]
+
+
+def test_dataflow_several_sources(tmp_path):
+    """Every kind of raw data has its own box, with an arrow to the scripts that name it and only its own files on the arrow."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    texts = {"r0/a.py": "Reads: till (csv) and the stock list\n       sales.csv  what the till printed\n       stock.txt  the stock list of the morning\n\nSaves: a_name_for_every_single_day.json  all days",
+             "r0/b.py": "Reads: stock list, not the tills", "r1/c.py": "Reads: a_name_for_every_single_day.json written by r0/a.py"}
+    for f, text in texts.items():
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text(f'"""Do it.\n\n{text}\n"""\n', encoding="utf-8")
+    for f in ("units.py", "colours.py"):
+        (tmp_path / f).write_text('"""Help."""\n', encoding="utf-8")
+    scripts = [{"id": f"A{i}", "group": "A Shop", "path": f} for i, f in enumerate(texts)]
+    scripts += [{"id": "S1", "group": "S Units", "path": "units.py", "helper": True}, {"id": "L1", "group": "L Look", "path": "colours.py", "helper": True}]
+    p = Project({"root": str(tmp_path), "script": scripts, "dataflow": {"rows": ["r0", "r1"], "source": ["till (csv)", "stock list"], "texts": {"stock list": "what is there"}}})
+    d, till, stock = p.dataflow, "source:till (csv)", "source:stock list"
+    assert d.arrows == [(till, "r0/a.py"), (stock, "r0/a.py"), (stock, "r0/b.py"), ("r0/a.py", "r1/c.py")]
+    assert d.carries(till, ["r0/a.py"]) == [("Data", [["sales.csv", "what the till printed"]])]
+    assert d.carries(stock, ["r0/a.py"]) == [("Data", [["stock.txt", "the stock list of the morning"]])]
+    assert ("settings:1", "box till (csv), under [dataflow.texts]") in d.missing()
+    assert list(d.part("r0/b.py", "1:", lambda f: set()).sources) == [stock]
+    wires_are_right(d)
+    from flowdox.dataflow import dataflow_sheet
+    svg = dataflow_sheet(d)
+    assert svg.count('class="k-file lbl"') == 3 and "label:shared:S Units" in svg and ">Look</text>" in svg
+    assert ">a_name_for_every_</text>" in svg and ">single_day.json</text>" in svg                  # the whole name, on two lines
 
 
 def many(tmp_path, reads, rows=4, wide=6):
@@ -476,7 +502,7 @@ def test_dataflow_of_c(tmp_path):
         (tmp_path / f).parent.mkdir()
         (tmp_path / f).write_text(text, encoding="utf-8")
     d = Project({"root": str(tmp_path), "dataflow": {"rows": ["in", "out"], "source": "raw files"}}).dataflow
-    assert d.arrows == [("", "in/a.c"), ("in/a.c", "out/b.c")]
+    assert d.arrows == [("source:raw files", "in/a.c"), ("in/a.c", "out/b.c")]
 
 
 def test_opening_for_writing_is_not_reading(tmp_path):
@@ -509,7 +535,7 @@ def test_end_script_view(bakery):
     d, b = bakery.dataflow, "example/bakery/"
     assert [Path(f).stem for f in d.ends()] == ["draw_sales", "draw_waste"]
     part = d.part(b + "draw/draw_sales.py", "0:", lambda f: chain(bakery, f))
-    assert names(part) == {("", "read_till"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "draw_sales"), ("best_day", "draw_sales")}
+    assert names(part) == {("data files", "read_till"), ("read_till", "count_sales"), ("count_sales", "best_day"), ("count_sales", "draw_sales"), ("best_day", "draw_sales")}
     assert part.topics == ["Sales"] and len(d.row) == 7 and len(d.arrows) == 9
     wires_are_right(part)
 
