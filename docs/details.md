@@ -33,6 +33,16 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 | VS Code ([its links](https://code.visualstudio.com/docs/configure/command-line#_opening-vs-code-with-urls)) | `editor = "vscode://file/{path}:{line}"` |
 | GitHub ([its links](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-a-permanent-link-to-a-code-snippet)) | `editor = "https://github.com/<owner>/<repository>/blob/<commit>/{file}#L{line}"` |
 
+For more than one program, give each a name. The first one opens with a click on a box, and all of them stand above every drawing:
+
+```toml
+editor = {"VS Code" = "vscode://file/{path}:{line}", "PyCharm" = "jetbrains://pycharm/navigate/reference?project=<project>&path={file}:{line}"}
+```
+
+The PyCharm link needs the JetBrains Toolbox. It is [described by users](https://intellij-support.jetbrains.com/hc/en-us/community/posts/4417664329618), not by JetBrains, and we have not tested it.
+
+Above every drawing there are also, without any setting, a link that shows the script in the browser and a button that copies its path. A web page cannot start a program such as Notepad by itself, so paste the path into its **Open** window.
+
 `{path}` is the full path on your computer, so the links to an editor work only there. `{file}` is the path inside the repository. Make the page again after you change the code, or the lines no longer fit.
 
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.

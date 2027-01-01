@@ -23,6 +23,7 @@ nav a.on,nav a:hover{background:#dbe8f7}nav a.f{padding-left:20px;font:12px Cons
 main{padding:18px 24px;min-width:0;flex:1}section{display:none}section.on{display:block}h1{font-size:19px;margin:0 0 4px}
 .dim{color:#666}table{border-collapse:collapse;background:#fff;margin:12px 0;max-width:1000px}
 td,th{border-bottom:1px solid #ccc;padding:5px 9px;text-align:left;vertical-align:top}td a{color:#1a4f8b}
+.open a,.open button{display:inline-block;margin:0 2px;padding:3px 9px;border:1px solid #9db4cc;border-radius:4px;background:#fff;color:#1a4f8b;font:13px Arial,sans-serif;text-decoration:none;cursor:pointer}.open a:hover,.open button:hover{background:#dbe8f7}
 .s0{color:#2e7d4f}.s1{color:#b36200}.s2{color:#c0392b}.wrap{overflow:auto}
 svg.sheet{display:block;background:#fff;margin:14px 0;box-shadow:0 1px 5px #0004;flex:none}
 svg text{font:12px Consolas,monospace;fill:#111;white-space:pre}svg .b{font-weight:bold}svg .dim{fill:#666}svg .lab{fill:#555}
@@ -62,6 +63,9 @@ add(part,'h5',head);rows.forEach(([name,text,items])=>{const p=add(part,'p','');
 (items||[]).forEach(([n,x])=>{const q=add(part,'p','');q.className='in';add(q,'b',n);q.append(x)})})}}}
 box.style.display='block';box.style.left=Math.min(e.clientX+14,innerWidth-box.offsetWidth-8)+'px';
 box.style.top=Math.max(4,e.clientY+18+box.offsetHeight>innerHeight?e.clientY-box.offsetHeight-10:e.clientY+18)+'px'});
+function copied(b,ok){b.textContent=ok?'copied':'not copied';setTimeout(()=>b.textContent='copy path',1500)}
+function byHand(t){const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}
+$('[data-copy]').forEach(b=>b.onclick=()=>{const t=b.dataset.copy;if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>copied(b,true),()=>copied(b,byHand(t)));else copied(b,byHand(t))});
 document.addEventListener('click',e=>{const f=e.target.closest('.fn'),g=e.target.closest('[data-go]'),t=f&&TIPS[f.dataset.k];
 const go=t&&t[3]||g&&g.dataset.go,c=e.target.closest('[data-l]'),s=e.target.closest('[data-src]');
 if(c&&s&&c.dataset.l&&(!go||e.ctrlKey||e.metaKey)){const u=s.dataset.src.replace('{line}',c.dataset.l.split(' ')[0]);
@@ -95,6 +99,14 @@ def checked(p, rel, q) -> str:
 def line_link(p, rel, line) -> str:
     """Write a line number, as a link when the setting editor is there."""
     return f'<a href="{esc(p.source_link(rel, line))}">{line}</a>' if p.editor else str(line)
+
+
+def open_links(p, rel, line=1) -> str:
+    """Write the ways to open a script: every editor of the settings, the browser, and a button that copies its path."""
+    path = p.root / rel
+    ways = [f'<a href="{esc(p.source_link(rel, line, to))}">{esc(name)}</a>' for name, to in p.editors.items()]
+    ways += [f'<a href="{esc(path.as_uri())}" target="_blank" rel="noopener">browser</a>', f'<button data-copy="{esc(str(path))}">copy path</button>']
+    return f'<p class="noprint open">Open the script: {" ".join(ways)}</p>'
 
 
 def legend() -> str:
@@ -159,9 +171,9 @@ def build(p: Project, only=()) -> str:
             trs.append(f'<tr><td>{cell if is_class else f"<a href={chr(34)}{esc(p.link(rel, q))}{chr(34)}>{cell}</a>"}</td><td>{line_link(p, rel, n.line)}</td><td>{esc(t)} {badge(s)}</td></tr>')
             if not is_class:
                 nav.append(f'<a class="f" href="{esc(p.link(rel, q))}">{esc(q)}</a>')
-                section(p.link(rel, q)[1:], f'<h1>{esc(q)}</h1><p class="noprint"><a href="{p.link(rel)}">{esc(name)}</a>, line {line_link(p, rel, n.line)}. <span class="dim">Hover a box for its lines in the code, an underlined name for its purpose. Click to open it.</span></p>{warn(p, rel, q)}{checked(p, rel, q)}{legend()}',
+                section(p.link(rel, q)[1:], f'<h1>{esc(q)}</h1><p class="noprint"><a href="{p.link(rel)}">{esc(name)}</a>, line {line_link(p, rel, n.line)}. <span class="dim">Hover a box for its lines in the code, an underlined name for its purpose. Click to open it.</span></p>{open_links(p, rel, n.line)}{warn(p, rel, q)}{checked(p, rel, q)}{legend()}',
                         function_sheets(p.flow(rel, q), f"{name}   {q}()"), p.source_link(rel))
-        head = f'<h1>{esc(name)}</h1><div class="dim">{esc(str(p.root / rel))}</div><p>{esc(text)} {badge(state)}</p>' \
+        head = f'<h1>{esc(name)}</h1><div class="dim">{esc(str(p.root / rel))}</div>{open_links(p, rel)}<p>{esc(text)} {badge(state)}</p>' \
                f'<table><tr><th>Function</th><th>Line</th><th>Purpose</th></tr>{"".join(trs)}</table>' \
                '<p class="dim noprint">The caller is above, what it calls is below. Blue: this script. White: another script. Grey: who uses it. ' \
                'Dashed border: one-liner not written in the code. Hover a box for its purpose, click it for its steps.</p>'

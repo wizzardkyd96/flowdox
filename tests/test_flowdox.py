@@ -246,6 +246,18 @@ def test_constants(tmp_path):
     assert page.count('data-k="const:oven.py::HEAT"') == 1
 
 
+def test_open_the_script(project):
+    """Above every drawing: the named editors, the browser and the path to copy. Without the setting only the last two."""
+    path = project.root / "example/shop/prices.py"
+    plain = build(project)
+    functions = sum(not it.is_class for rel in project.review for it in project.functions(rel).values())
+    assert plain.count("Open the script:") == len(project.review) + functions and ">Code<" not in plain
+    assert f'href="{path.as_uri()}"' in plain and f'data-copy="{path}"' in plain
+    p = Project({"root": str(project.root), "folders": ["example/shop/"], "offline": True, "editor": {"Code": "one://{path}:{line}", "Web": "https://code.test/{file}#L{line}"}})
+    line, page = p.functions("example/shop/prices.py")["total"].line, build(p)
+    assert p.editor == "one://{path}:{line}" and f'<a href="https://code.test/example/shop/prices.py#L{line}">Web</a>' in page
+
+
 def test_editor_links(project):
     """With the setting editor, every drawing of a function knows where its lines are, and line numbers are links."""
     project.editor = "vscode://file/{path}:{line}"

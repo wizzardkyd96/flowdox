@@ -63,7 +63,9 @@ class Project:
         self.root = (base / c["root"]).resolve()                       # an absolute root stays as it is
         self.folders, self.vendor = tuple(c.get("folders") or [""]), tuple(c.get("vendor", ()))
         self.not_users = tuple(c.get("not_users", ()))
-        self.editor = c.get("editor", "")                               # link to a line of the code, with {path} or {file}, and {line}
+        editor = c.get("editor") or {}                                 # links to a line of the code, with {path} or {file}, and {line}
+        self.editors = {"editor": editor} if isinstance(editor, str) else dict(editor)      # name -> link, the first one opens with a click on a box
+        self.editor = next(iter(self.editors.values()), "")
         self.max_files = c.get("max_files", MAX_FILES)
         if type(self.max_files) is not int or self.max_files < 1:
             raise SystemExit("max_files in the settings has to be a whole number from 1 on")
@@ -195,10 +197,10 @@ class Project:
         rows += [["Made from", [[n, cut(v)] for n, v in parts]]] if parts else []
         return [f"{name} = {value}" if short else name, note, f"{rel.split('/')[-1]}, line {line}", self.source_link(rel, line) or self.link(rel), rows]
 
-    def source_link(self, rel, line="{line}") -> str:
-        """Link to a line of the code, as the setting editor says. Empty without the setting."""
+    def source_link(self, rel, line="{line}", to=None) -> str:
+        """Link to a line of the code, as the setting editor says, or as the text to says. Empty without the setting."""
         web = lambda x: quote(str(x).replace("\\", "/"), safe="/:")
-        return self.editor.replace("{path}", web(self.root / rel)).replace("{file}", web(rel)).replace("{line}", str(line))
+        return (self.editor if to is None else to).replace("{path}", web(self.root / rel)).replace("{file}", web(rel)).replace("{line}", str(line))
 
     def pageless(self) -> dict:
         """Map the scripts of the folders that a script with a page uses, but that have no page themselves, to their users."""
