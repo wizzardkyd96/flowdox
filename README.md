@@ -2,9 +2,9 @@
 
 **See what a code base does, without reading every line.** Turns a Python or C repository into flowcharts you can click through.
 
-![A minute with flowdox. A script with two functions, one has a description and one has none. One command draws it, lists the missing description and checks the drawing. The mouse is put on "feels_like": no description. On "statistics.mean": "Return the sample arithmetic mean of data", and a click opens the Python documentation. Then a description, a condition and a new file are typed, the command runs again, and the drawing shows all three](images/demo.gif)
+![Two minutes with flowdox. A script with two functions, one has a description and one has none. One command draws it, lists the missing description and checks the drawing. The mouse is put on "feels_like": no description. On "statistics.mean": "Return the sample arithmetic mean of data", and a click opens the Python documentation. Then a description, a condition and a new file are typed, the command runs again, and the drawing shows all three. The second part sorts a bigger project: a settings file names the steps load, features, train, evaluate and plot, and a topic for each script. The page then has one row per step and one column per topic. The mouse shows what a saved file holds and the value of a constant, and a button opens the script](images/demo.gif)
 
-*Draw a script, look at it, change it, draw it again. [Watch it as video, 1 min](images/demo.mp4), or run it yourself: `python example/demo.py`.*
+*Draw a script, change it, draw it again. Then sort a bigger project into steps and topics. [Watch it as video, 2 min](images/demo.mp4), or run it yourself: the first part is `python example/demo.py`, the second is [the example with the fruits](#see-which-script-reads-the-results-of-which).*
 
 flowdox reads your code and writes one web page with diagrams, plus a list of what is not documented. It never runs your code. No AI is involved: every box and arrow comes from the code itself, so the same code always gives the same page.
 

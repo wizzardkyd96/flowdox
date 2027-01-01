@@ -4,6 +4,7 @@ Run it with: uv run --with playwright --with pygments --with ".[check]" python d
 It needs Microsoft Edge, ffmpeg and the internet. Only the stage is drawn here: titles, captions, frames, typing and cursor.
 """
 import html
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
-from pygments.lexers import PythonLexer
+from pygments.lexers import PythonLexer, TOMLLexer
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE / "example"))
@@ -23,6 +24,7 @@ X, Y, BAR, WIN_W, WIN_H = 60, 112, 38, 1160, 530           # the window: place, 
 PAGE_W = 1280                                               # width of the page inside the window
 FULL = WIN_W / PAGE_W
 CMD = "flowdox walk --out page --check"
+FRUITS = "flowdox example/fruits/flowdox.toml --out results --check"
 CSS = """*{box-sizing:border-box}body{margin:0;width:1280px;height:720px;background:#0b0f14;font-family:'Segoe UI',Arial;overflow:hidden;color:#fff}
 #cap{position:absolute;left:60px;top:0;width:1160px;height:104px;display:flex;align-items:center;font-size:38px;font-weight:600}
 em{font-style:normal;color:#ffb454}#win{position:absolute;left:60px;top:112px;width:1160px;height:568px;border-radius:9px;overflow:hidden;background:#fff;color:#222}
@@ -111,7 +113,7 @@ class Film:
 
     def browser(self, url: str, caption: str):
         """Show the real page in the window."""
-        self.scene(caption, f"<b>Code review</b><span>{html.escape(url.split('/flowdox_demo/')[-1])}</span>", f'<iframe src="{url}"></iframe>')
+        self.scene(caption, f"<b>Code review</b><span>{html.escape('/'.join(url.split('/')[-2:]))}</span>", f'<iframe src="{url}"></iframe>')
         self.frame, self.at = self.page.frames[-1], (1050, 600)
         self.camera(FULL, 0, 0)
         self.js("css('cur','display','block');css('cur','transform',`translate(${a[0]-5}px,${a[1]-3}px)`)", *self.at)
@@ -145,26 +147,27 @@ class Film:
         self.play(seconds, step)
         self.at = (x, y)
 
-    def terminal(self, output: str, caption: str):
+    def terminal(self, output: str, caption: str, cmd=CMD):
         """Type the command and show what it printed."""
         bar, line = "<b>Terminal</b>", "<div>&gt; {}</div>"
         self.scene(caption, bar, f'<div class="term">{line.format("")}</div>')
         self.fade(True)
-        for k in range(1, len(CMD) + 1):
-            self.js("put('body',a[0])", f'<div class="term">{line.format(CMD[:k] + "_")}</div>')
+        for k in range(1, len(cmd) + 1):
+            self.js("put('body',a[0])", f'<div class="term">{line.format(cmd[:k] + "_")}</div>')
             self.hold(1 / FPS)
         self.hold(0.3)
         rows = [f'<div class="{"f" if r.startswith(("FIX", "      walk.py")) else "o" if r.startswith("ok") else ""}">{html.escape(r)}</div>' for r in output.splitlines()]
-        self.js("put('body',a[0])", f'<div class="term">{line.format(CMD)}<div></div>{"".join(rows)}</div>')
+        self.js("put('body',a[0])", f'<div class="term">{line.format(cmd)}<div></div>{"".join(rows)}</div>')
         self.hold(0.9)
 
 
-def code(rows: list, new=(), caret=None) -> str:
-    """Colour Python code. New lines get a green background, caret is (line, column) of the text cursor."""
-    out = []
+def code(rows: list, new=(), caret=None, lexer=PythonLexer) -> str:
+    """Colour code. New lines get a green background, caret is (line, column) of the text cursor."""
+    paint = lambda t: highlight(t, lexer(stripnl=False, ensurenl=False), HtmlFormatter(nowrap=True)).rstrip("\n") if t.strip() else html.escape(t)
+    out, whole = [], paint("\n".join(rows)).split("\n")              # all at once, for a docstring of several lines
+    whole += [""] * (len(rows) - len(whole))                        # empty lines at the end
     for i, r in enumerate(rows):
-        paint = lambda t: highlight(t, PythonLexer(stripnl=False, ensurenl=False), HtmlFormatter(nowrap=True)).rstrip("\n") if t.strip() else html.escape(t)
-        text = paint(r) if not caret or caret[0] != i else paint(r[:caret[1]]) + '<span class="caret"></span>' + paint(r[caret[1]:])
+        text = whole[i] if not caret or caret[0] != i else paint(r[:caret[1]]) + '<span class="caret"></span>' + paint(r[caret[1]:])
         out.append(f'<div class="{"new" if i in new else ""}">{text}</div>')
     return f'<div class="code">{"".join(out)}</div>'
 
@@ -184,9 +187,9 @@ def write(film: Film, rows: list, new: set, at: int, text: str, column=None, spe
         film.hold(1 / FPS)
 
 
-def draw(base: Path) -> str:
+def draw(base: Path, cmd=CMD) -> str:
     """Run flowdox and give what it printed, without the paths at the end."""
-    r = subprocess.run([sys.executable, "-m", "flowdox", "walk", "--out", "page", "--check"], cwd=base, capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", *cmd.split()], cwd=base, capture_output=True, text=True, encoding="utf-8")
     return r.stdout.split(str(base))[0].rstrip()
 
 
@@ -195,13 +198,76 @@ def number(output: str, text: str) -> int:
     return 2 + next(i for i, r in enumerate(output.splitlines()) if text in r)
 
 
+def steps_and_topics(f: Film, base: Path):
+    """Play the second part: sort a bigger project into steps and topics, with the example of the fruits."""
+    output, fruits = draw(base, FRUITS), base / "example" / "fruits"
+    f.card(("<p>A bigger project works in <em>steps</em>:</p>", 0.6), ("<p>load, extract features, train, evaluate, plot.</p>", 1.3), ("<p>You can sort the drawing the same way.</p>", 1.5))
+
+    head, *scripts = (fruits / "flowdox.toml").read_text(encoding="utf-8").split("[[script]]")
+    plain = lambda text: [r for r in text.splitlines() if r.strip() and not r.startswith("#")]
+    head = plain(head.split("[dataflow.texts]")[0])
+    rows = [r for r in head if r.startswith("folders")] + [""] + head[head.index("[dataflow]"):]
+    for topic in ("Fruits", "Average", "Neighbours"):              # the first script of three topics, more does not fit
+        rows += ["", "[[script]]", *plain(next(s for s in scripts if f'group = "{topic}"' in s))]
+    f.scene("One small <em>settings file</em> says how.", "<b>flowdox.toml</b><span>the most important lines</span>", code(rows, lexer=TOMLLexer))
+    f.fade(True)
+    f.hold(0.9)
+    at = lambda start: [f.rows(".code div", i, i + 1) for i, r in enumerate(rows) if r.startswith(start)]
+    f.say("The <em>steps</em>: your folders, in the order the data goes.")
+    f.ring(*at("rows"), seconds=2.0)
+    f.say("The <em>topic</em> of each script: any name you like.")
+    f.ring(*at("group"), seconds=2.0)
+
+    rows = (fruits / "train" / "train_neighbours.py").read_text(encoding="utf-8").splitlines()[:12]
+    f.scene("Each script says what it <em>reads</em> and <em>saves</em>.", "<b>train_neighbours.py</b>", code(rows))
+    f.fade(True)
+    f.ring(*at("Reads:"), *at("Saves:"), seconds=2.0)
+
+    f.terminal(output, "The same command, now with the settings file.", FRUITS)
+    n = number(output, "Arrows of the data flow")
+    f.say("Every arrow is <em>compared with the code</em>.")
+    f.ring(f.rows(".term div", n, n + 1), seconds=1.7)
+
+    f.browser((base / "results" / "index.html").as_uri(), "A row is a <em>step</em> ...")
+    sheet = "section.on "
+    f.move(f.place(sheet + ".row", "FEATURES"))
+    f.ring(f.place("#tip"), *(f.place(sheet + ".row", r) for r in ("LOAD", "TRAIN")), seconds=1.8)
+    f.say("... and a column is a <em>topic</em>.")
+    f.move(f.place(sheet + ".topic", "Neighbours"))
+    f.ring(f.place("#tip"), *(f.place(sheet + ".topic", r) for r in ("Fruits", "Average", "Comparison")), seconds=1.8)
+    f.say("A green box is a <em>saved file</em>, with what is in it.")
+    f.move(f.place(sheet + ".k-file", "features.json"))
+    f.ring(f.place("#tip"), seconds=2.0)
+    f.say("Follow the arrows down <em>to the result</em>.")
+    f.move(f.place("nav h3", "Comparison"), 0.5)                    # away from the drawing, this closes the hover text
+    f.zoom(FULL, 0, 372, 1.6)
+    f.ring(f.place(sheet + "svg g[class^=k-]", "plot_scores"), seconds=1.5)
+    f.js("rings([],0)")
+    f.zoom(FULL, 0, 0, 0.8)
+
+    f.say("Open a function ...")
+    f.move(f.place("nav a[href*='D1:predict_neighbours']"))
+    f.page.mouse.click(*f.at)
+    f.page.wait_for_timeout(100)
+    f.hold(0.5)
+    f.zoom(1.5, 325, 190)
+    f.say("... and see the <em>value of a constant</em>.")
+    f.move(f.place(sheet + ".fn", "NEIGHBOURS"))
+    f.ring(f.place("#tip"), seconds=2.0)
+    f.js("rings([],0)")
+    f.zoom(FULL, 0, 0, 0.8)
+    f.say("In doubt? <em>Open the script</em> itself.")
+    f.move(f.place(sheet + ".open a", "browser"))
+    f.ring(f.place(sheet + ".open a", "browser"), f.place(sheet + ".open button"), seconds=1.8)
+
+
 def story(f: Film, base: Path, context):
     """Play all scenes."""
     folder, url = base / "walk", (base / "page" / "index.html").as_uri()
     first, walk = draw(base), demo.WALK.splitlines()
 
     f.card(("<p>A colleague hands you 30 scripts. Or an AI wrote them.</p>", 1.3), ("<p><em>What do they do?</em></p>", 1.4))
-    f.card(("<h1>flowdox</h1>", 0.5), ("<p>draws your code as flowcharts you can click through,</p>", 1.1), ("<p>and lists what nobody has described yet.</p>", 1.7))
+    f.card(("<h1>flowdox</h1>", 0.5), ("<p>draws your code as flowcharts you can click through.</p>", 2.0))
 
     f.scene("A small script with two functions.", "<b>walk.py</b>", code(walk))
     f.fade(True)
@@ -297,6 +363,8 @@ def story(f: Film, base: Path, context):
     f.hold(0.3)
     f.ring(f.place("section.on svg.sheet g[class^=k-]", "week"), seconds=2.0)
 
+    steps_and_topics(f, base.parent / "fruits_demo")
+
     f.card(("<h1>flowdox</h1>", 0.1), ("<p>See what your code does, without reading every line.</p>", 0.1), ("<code>flowdox path/to/your/repo</code>", 0.1),
            ("<small>For Python and C. Try this demo yourself: python example/demo.py</small>", 2.6))
     f.fade(False)
@@ -310,6 +378,8 @@ def main():
         shots.mkdir()
         (base / "walk" / "walk.py").write_text(demo.WALK, encoding="utf-8")
         subprocess.run(["git", "init", "-q", str(base / "walk")], check=True)
+        shutil.copytree(HERE / "example" / "fruits", Path(tmp) / "fruits_demo" / "example" / "fruits", ignore=shutil.ignore_patterns("__pycache__", "results"))
+        subprocess.run(["git", "init", "-q", str(Path(tmp) / "fruits_demo")], check=True)
         edge = play.chromium.launch(channel="msedge")
         context = edge.new_context(viewport={"width": W, "height": H}, device_scale_factor=1.5)
         page, stage = context.new_page(), Path(tmp) / "stage.html"
