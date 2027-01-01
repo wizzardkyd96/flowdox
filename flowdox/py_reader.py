@@ -30,7 +30,8 @@ class PyReader(Repo):
         out = {}
         for q, n, _ in items(self.tree[rel].body):
             is_class = isinstance(n, ast.ClassDef)
-            out[q] = Item(q, n.name, n.lineno, n.name if is_class else f"{n.name}({ast.unparse(n.args)})", is_class, n)
+            gives = f" -> {ast.unparse(n.returns)}" if getattr(n, "returns", None) else ""
+            out[q] = Item(q, n.name, n.lineno, n.name if is_class else f"{n.name}({ast.unparse(n.args)}){gives}", is_class, n)
         return out
 
     def doc(self, rel, q=None) -> tuple[str, str]:
@@ -176,7 +177,7 @@ class PyReader(Repo):
         return out
 
     def steps(self, rel, q, link, hover) -> list:
-        """Build the steps of one function, the first box holds name and inputs."""
+        """Build the steps of one function, the first box holds name, inputs and the declared return type."""
         it = self.functions(rel)[q]
         f = Flow(self.text[rel], lambda node: [link(*t) for t in self.targets(rel, q, node)], hover)
         steps = f.seq(it.node.body)

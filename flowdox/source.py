@@ -30,7 +30,7 @@ class Item:
 
     @property
     def args(self) -> str:
-        """Give the brackets with the inputs."""
+        """Give the brackets with the inputs, and the declared return type of a Python function."""
         return "" if self.is_class else self.head[self.head.find("("):]
 
 

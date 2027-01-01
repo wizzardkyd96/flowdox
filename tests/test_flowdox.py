@@ -246,6 +246,17 @@ def test_constants(tmp_path):
     assert page.count('data-k="const:oven.py::HEAT"') == 1
 
 
+def test_return_type(tmp_path):
+    """The first box and the table of the script show the declared return type, and nothing where none is declared."""
+    (tmp_path / "tea.py").write_text('"""Tea."""\n\n\ndef ready(minutes: int) -> bool:\n    """Say if the tea is ready."""\n    return minutes > 4\n\n\n'
+                                     'def cups(litres) -> dict[str, list[int]]:\n    """Count."""\n    return {}\n\n\ndef pour(tea):\n    """Pour."""\n    print(tea)\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    p = Project({"root": str(tmp_path), "offline": True})
+    assert [p.flow("tea.py", q)[0].text for q in ("ready", "cups", "pour")] == [["ready(minutes: int) -> bool"], ["cups(litres) -> dict[str, list[int]]"], ["pour(tea)"]]
+    assert "<b>ready</b>(minutes: int) -&gt; bool</code>" in build(p)
+
+
 def test_open_the_script(project):
     """Above every drawing: the named editors, the browser and the path to copy. Without the setting only the last two."""
     path = project.root / "example/shop/prices.py"
