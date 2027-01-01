@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from urllib.parse import quote
 
 from .c_reader import CReader, available
 from .dataflow import DataFlow
@@ -15,6 +16,8 @@ from .library import lookup
 from .pipeline import MAX_FILES
 from .py_reader import PyReader
 from .tree import NOTE, Node
+
+MAX_VALUE = 400                                            # longest value of a constant in a hover text, in characters
 
 
 def is_gcc(name: str) -> bool:
@@ -173,6 +176,8 @@ class Project:
 
     def tip(self, key) -> list:
         """Give the hover text of a key: name, one-liner, where the line comes from, address."""
+        if key.startswith("const:"):
+            return self.constant_tip(*key[6:].split("::"))
         if key in self.libs:
             e = self.libs[key]
             return [re.sub(r"^(builtins|c)\.", "", key) + "()", e.text or "no description in the library", "library", e.url]
@@ -180,6 +185,20 @@ class Project:
         text, state = self.line(rel, q or None)
         name = rel.split("/")[-1] + (f"  {q}" + ("" if self.functions(rel)[q].is_class else "()") if q else "")
         return [name, text or "no description", state if rel in self.review else f"{state}, no page: {'not in the settings' if self.listed else 'no functions in it'}", self.link(rel, q or None)]
+
+    def constant_tip(self, rel, name) -> list:
+        """Give the hover text of a constant: value as in the code, comment, place, the constants it is made from."""
+        line, value, note, parts = self.reader[rel].about_constant(rel, name)
+        cut = lambda t: t if len(t) <= MAX_VALUE else t[:MAX_VALUE] + " ..."
+        short = len(value) <= 60
+        rows = [] if short else [["Value", [["", cut(value)]]]]
+        rows += [["Made from", [[n, cut(v)] for n, v in parts]]] if parts else []
+        return [f"{name} = {value}" if short else name, note, f"{rel.split('/')[-1]}, line {line}", self.source_link(rel, line) or self.link(rel), rows]
+
+    def source_link(self, rel, line="{line}") -> str:
+        """Link to a line of the code, as the setting editor says. Empty without the setting."""
+        web = lambda x: quote(str(x).replace("\\", "/"), safe="/:")
+        return self.editor.replace("{path}", web(self.root / rel)).replace("{file}", web(rel)).replace("{line}", str(line))
 
     def pageless(self) -> dict:
         """Map the scripts of the folders that a script with a page uses, but that have no page themselves, to their users."""

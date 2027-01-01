@@ -42,13 +42,18 @@ def label(x, y, t, anchor="start"):
     return f'<text class="lab" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}">{esc(t)}</text>'
 
 
+TEXT = r"""(?<![fF\w}])(?:[rRbBuU]{0,2})(?:"[^"]*"|'[^']*')"""          # not an f-string, its names in {} count
+
+
 def marked(text: str, names: dict) -> str:
-    """Escape a line of code and mark the functions in it that have a hover text."""
+    """Escape a line of code and mark the functions and constants in it that have a hover text."""
     if not names:
         return esc(text)
     out, end = "", 0
-    for m in re.finditer("|".join(rf"(?<![\w.]){re.escape(n)}" + (r"(?=\()" if "." not in n else r"(?!\w)")
-                                  for n in sorted(names, key=len, reverse=True)), text):
+    ends = lambda n: r"(?=\()" if "." not in n and not names[n].startswith("const:") else r"(?!\w)"
+    for m in re.finditer("|".join([TEXT, *(rf"(?<![\w.]){re.escape(n)}" + ends(n) for n in sorted(names, key=len, reverse=True))]), text):
+        if m[0] not in names:                                         # a text in quotes, names in it are only words
+            continue
         out += esc(text[end:m.start()]) + f'<tspan class="fn" data-k="{esc(names[m[0]])}">{esc(m[0])}</tspan>'
         end = m.end()
     return out + esc(text[end:])

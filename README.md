@@ -233,6 +233,7 @@ These are things flowdox cannot do yet:
 - **Python and C only.** C++ is not read.
 - **One repository at a time.** Submodules are not drawn together with the repository they are in.
 - **Only what is in the text of the code.** It does not see a file that is started by its name. That one script reads what another one saved is drawn only when the docstring says so, and the settings file has the part `[dataflow]`.
+- **Constants in Python only**, written in capitals and set once at the top of a file. The page shows what the code says, such as `RATE / STEP`, and does not calculate it.
 - **No hover text on methods of a variable**, such as `x.mean()`. What `x` is becomes known only when the code runs.
 - **Some C cannot be read**, when an `#if` cuts a statement in half. The report and the page say where.
 - **A large project has crowded views.** It starts with its folders, but **All files** can still be too much to follow. Open a folder or pick an end script instead.

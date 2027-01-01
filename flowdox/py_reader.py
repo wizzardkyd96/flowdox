@@ -1,11 +1,16 @@
 """Reads Python files: functions, docstrings, calls, library functions and steps. Joins source.py and flow.py."""
 import ast
 import builtins
+import io
+import re
+import tokenize
 from functools import lru_cache
 from pathlib import Path
 
 from .flow import Box, Flow, fold
 from .source import SCOPE, Item, Repo, calls, items, one_liner
+
+CONSTANT = re.compile(r"_{0,2}[A-Z][A-Z0-9_]*")           # constants are written in capitals, PEP 8: https://peps.python.org/pep-0008/#constants
 
 
 class PyReader(Repo):
@@ -106,10 +111,61 @@ class PyReader(Repo):
                 out[x.id] = f"builtins.{x.id}"
         return out
 
-    def hover(self, rel, q, *nodes) -> dict:
-        """Map the function names in a piece of code to the keys of their hover texts, project functions first."""
+    @lru_cache(maxsize=None)
+    def constants(self, rel) -> dict:
+        """Map every constant of a file to (line, its value as node, comment): in capitals, and set once, at the top level."""
+        tree, notes, found, again = self.tree[rel], comments(self.text[rel]), {}, set()
+        for n in tree.body:
+            value = getattr(n, "value", None)
+            if not isinstance(n, (ast.Assign, ast.AnnAssign)) or value is None:
+                continue
+            for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                pairs = [(t, value)]
+                if isinstance(t, ast.Tuple):                           # A, B = 1, 2
+                    same = isinstance(value, ast.Tuple) and len(value.elts) == len(t.elts) and not any(isinstance(e, ast.Starred) for e in (*t.elts, *value.elts))
+                    pairs = list(zip(t.elts, value.elts)) if same else []
+                for name, v in pairs:
+                    if isinstance(name, ast.Name) and CONSTANT.fullmatch(name.id):
+                        found[name.id] = (n.lineno, v, notes(n.lineno, n.end_lineno))
+        sets = [x.id for x in own_and_class_names(tree)]
+        for n in ast.walk(tree):
+            again |= set(n.names) if isinstance(n, ast.Global) else set()
+        return {k: v for k, v in found.items() if sets.count(k) == 1 and k not in again}
+
+    def constant(self, rel, name, seen=()) -> tuple | None:
+        """Find the file where a name of this file is set as a constant, also through imports. None when it is no constant."""
+        if rel not in self.tree or (rel, name) in seen:
+            return None
+        if name in self.constants(rel):
+            return rel, name
+        f, there = self.uses[rel].get(name, (None, None))
+        return self.constant(f, there, (*seen, (rel, name))) if there else None
+
+    def named_constants(self, rel, node, hidden=()) -> dict:
+        """Map the constants in a piece of code, as they are written there, to (file, name)."""
         out = {}
+        for n in ast.walk(node):
+            hit = None
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in hidden:
+                hit = self.constant(rel, n.id)
+            elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id not in hidden:
+                f, there = self.uses[rel].get(n.value.id, (None, None))
+                hit = self.constant(f, n.attr) if f and there is None else None
+            if hit:
+                out[ast.unparse(n)] = hit
+        return out
+
+    def about_constant(self, rel, name) -> tuple:
+        """Give the line of a constant, its value as in the code, its comment, and the constants in its value with theirs."""
+        line, node, note = self.constants(rel)[name]
+        value = lambda r, n: ast.unparse(self.constants(r)[n][1])
+        return line, value(rel, name), note, [[text, value(*hit)] for text, hit in self.named_constants(rel, node).items()]
+
+    def hover(self, rel, q, *nodes) -> dict:
+        """Map the names in a piece of code to the keys of their hover texts, project functions first."""
+        out, own = {}, self.scope_of(rel, q)[0]
         for node in nodes:
+            out |= {text: f"const:{r}::{n}" for text, (r, n) in self.named_constants(rel, node, own).items()}
             out |= self.library(rel, q, node)
             for r, f in self.targets(rel, q, node):
                 last = f.split(".")[-1]
@@ -128,7 +184,8 @@ class PyReader(Repo):
             if b.link.startswith("def:"):
                 b.tip = f"{rel}::{q}.{b.link[4:]}"
                 b.link = link(rel, f"{q}.{b.link[4:]}")
-        steps = [Box("start", fold(it.head, 60), tip=f"{rel}::{q}"), *steps]
+        inputs = {t: k for t, k in hover(it.node.args).items() if k.startswith("const:")}
+        steps = [Box("start", fold(it.head, 60), tip=f"{rel}::{q}", names=inputs), *steps]
         if not isinstance(it.node.body[-1], (ast.Return, ast.Raise)):
             steps.append(Box("end", ["end of function"]))
         return steps
@@ -147,6 +204,41 @@ def aliases(tree) -> dict:
         elif isinstance(n, ast.ImportFrom) and n.module and not n.level:
             out |= {a.asname or a.name: f"{n.module}.{a.name}" for a in n.names}
     return out
+
+
+def own_and_class_names(tree):
+    """Yield every name that is set at the top level of a file, also inside an if, a loop or a try."""
+    todo = list(tree.body)
+    while todo:
+        n = todo.pop()
+        if isinstance(n, (*SCOPE, ast.Lambda)):
+            continue
+        if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load):
+            yield n
+        todo += ast.iter_child_nodes(n)
+
+
+def comments(text):
+    """Give a function that finds the comment of a statement: behind its first or last line, else in the lines right above it."""
+    rows, code = {}, text.split("\n")
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(text).readline):
+            if t.type == tokenize.COMMENT:
+                rows[t.start[0]] = (t.string.strip("# ").strip(), not code[t.start[0] - 1][:t.start[1]].strip())      # text, alone on its line
+    except (tokenize.TokenError, SyntaxError):
+        pass
+
+    def of(first, last) -> str:
+        """Read the comment of the statement in these lines."""
+        for k in (first, last):
+            if k in rows and not rows[k][1]:
+                return rows[k][0]
+        out, k = [], first - 1
+        while k in rows and rows[k][1]:
+            out.insert(0, rows[k][0])
+            k -= 1
+        return "" if any(re.search(r"[-=]{4}", x) for x in out) else " ".join(out)           # a line of dashes is a heading
+    return of
 
 
 def statements(func) -> tuple[dict, list]:

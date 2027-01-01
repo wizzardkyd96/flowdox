@@ -4,7 +4,6 @@ Every arrow and box comes from the readers, this module only places them on the 
 """
 import html
 import json
-from urllib.parse import quote
 
 from .dataflow import dataflow_sheet
 from .flow import Box
@@ -67,7 +66,7 @@ document.addEventListener('click',e=>{const f=e.target.closest('.fn'),g=e.target
 const go=t&&t[3]||g&&g.dataset.go,c=e.target.closest('[data-l]'),s=e.target.closest('[data-src]');
 if(c&&s&&c.dataset.l&&(!go||e.ctrlKey||e.metaKey)){const u=s.dataset.src.replace('{line}',c.dataset.l.split(' ')[0]);
 if(u.startsWith('http'))window.open(u,'_blank','noopener');else location.href=u;return}if(!go)return;box.style.display='none';
-if(go.startsWith('http'))window.open(go,'_blank','noopener');else if(go.startsWith('#'))location.hash=go;
+if(go.startsWith('http'))window.open(go,'_blank','noopener');else if(/^\\w+:\\/\\//.test(go))location.href=go;else if(go.startsWith('#'))location.hash=go;
 else e.target.closest('section').querySelector(`svg.sheet[data-n="${go.slice(6)}"]`).scrollIntoView({behavior:'smooth'})});
 """
 
@@ -93,15 +92,9 @@ def checked(p, rel, q) -> str:
     return f'<p class="s1">Not verified, visual inspection required: compare this drawing with the code ({esc(why)}).</p>'
 
 
-def source_link(p, rel, line="{line}") -> str:
-    """Link to a line of the code, as the setting editor says. Empty without the setting."""
-    web = lambda x: quote(str(x).replace("\\", "/"), safe="/:")
-    return p.editor.replace("{path}", web(p.root / rel)).replace("{file}", web(rel)).replace("{line}", str(line))
-
-
 def line_link(p, rel, line) -> str:
     """Write a line number, as a link when the setting editor is there."""
-    return f'<a href="{esc(source_link(p, rel, line))}">{line}</a>' if p.editor else str(line)
+    return f'<a href="{esc(p.source_link(rel, line))}">{line}</a>' if p.editor else str(line)
 
 
 def legend() -> str:
@@ -167,7 +160,7 @@ def build(p: Project, only=()) -> str:
             if not is_class:
                 nav.append(f'<a class="f" href="{esc(p.link(rel, q))}">{esc(q)}</a>')
                 section(p.link(rel, q)[1:], f'<h1>{esc(q)}</h1><p class="noprint"><a href="{p.link(rel)}">{esc(name)}</a>, line {line_link(p, rel, n.line)}. <span class="dim">Hover a box for its lines in the code, an underlined name for its purpose. Click to open it.</span></p>{warn(p, rel, q)}{checked(p, rel, q)}{legend()}',
-                        function_sheets(p.flow(rel, q), f"{name}   {q}()"), source_link(p, rel))
+                        function_sheets(p.flow(rel, q), f"{name}   {q}()"), p.source_link(rel))
         head = f'<h1>{esc(name)}</h1><div class="dim">{esc(str(p.root / rel))}</div><p>{esc(text)} {badge(state)}</p>' \
                f'<table><tr><th>Function</th><th>Line</th><th>Purpose</th></tr>{"".join(trs)}</table>' \
                '<p class="dim noprint">The caller is above, what it calls is below. Blue: this script. White: another script. Grey: who uses it. ' \

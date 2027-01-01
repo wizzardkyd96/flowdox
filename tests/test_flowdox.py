@@ -224,6 +224,28 @@ def test_page(project):
     assert "data-src=" not in page
 
 
+def test_constants(tmp_path):
+    """A constant shows its value, comment and place, also when it is imported. Words in quotes and own variables are no constants."""
+    (tmp_path / "oven.py").write_text('"""Oven."""\nHEAT = 200                # degrees\n# minutes\nTIME = 30\nLOW, HIGH = 1, 9\nSUM = HEAT * TIME\nTWICE = 1\nTWICE = 2\n'
+                                      '# ------ part\nLIST = [' + ", ".join(["1234567"] * 20) + ']\n', encoding="utf-8")
+    (tmp_path / "bake.py").write_text('"""Bake."""\nimport oven\nfrom oven import HEAT, LOW, SUM, TWICE as AGAIN\n\n\ndef bake(heat=HEAT):\n    """Bake."""\n'
+                                      '    print("HEAT", heat, SUM, oven.TIME, oven.LIST, AGAIN)\n    return f"{LOW} now"\n\n\ndef own():\n    """Own."""\n    HEAT = 3\n    return HEAT\n', encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    p = Project({"root": str(tmp_path), "offline": True})
+    first, step, *_ = p.flow("bake.py", "bake")
+    assert first.names == {"HEAT": "const:oven.py::HEAT"}
+    names = {t: k for b in p.flow("bake.py", "bake") for t, k in b.names.items() if k.startswith("const:")}
+    assert set(names) == {"HEAT", "SUM", "oven.TIME", "oven.LIST", "LOW"}
+    assert p.tip("const:oven.py::HEAT")[:3] == ["HEAT = 200", "degrees", "oven.py, line 2"]
+    assert p.tip("const:oven.py::TIME")[:2] == ["TIME = 30", "minutes"] and p.tip("const:oven.py::LOW")[0] == "LOW = 1"
+    assert p.tip("const:oven.py::SUM")[0] == "SUM = HEAT * TIME" and p.tip("const:oven.py::SUM")[4] == [["Made from", [["HEAT", "200"], ["TIME", "30"]]]]
+    assert p.tip("const:oven.py::LIST")[:2] == ["LIST", ""] and p.tip("const:oven.py::LIST")[4][0][0] == "Value"
+    assert not any(k.startswith("const:") for b in p.flow("bake.py", "own") for k in b.names.values())
+    page = build(p)
+    assert page.count('data-k="const:oven.py::HEAT"') == 1
+
+
 def test_editor_links(project):
     """With the setting editor, every drawing of a function knows where its lines are, and line numbers are links."""
     project.editor = "vscode://file/{path}:{line}"
