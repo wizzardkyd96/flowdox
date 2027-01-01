@@ -60,6 +60,7 @@ class Project:
         self.root = (base / c["root"]).resolve()                       # an absolute root stays as it is
         self.folders, self.vendor = tuple(c.get("folders") or [""]), tuple(c.get("vendor", ()))
         self.not_users = tuple(c.get("not_users", ()))
+        self.editor = c.get("editor", "")                               # link to a line of the code, with {path} or {file}, and {line}
         self.max_files = c.get("max_files", MAX_FILES)
         if type(self.max_files) is not int or self.max_files < 1:
             raise SystemExit("max_files in the settings has to be a whole number from 1 on")

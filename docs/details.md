@@ -26,6 +26,15 @@ An optional `assumed.json` next to it holds descriptions for code that has none.
 {"path/file.py": "What the file does.", "path/file.py::function": "What the function does."}
 ```
 
+**Open the code from a drawing.** With the line `editor` in the settings file, a click on a box of a function opens its line in your editor. A box that already leads somewhere opens its code with Ctrl+click (Cmd+click on a Mac). The line numbers in the tables are links too.
+
+| Opens in | Setting |
+|---|---|
+| VS Code ([its links](https://code.visualstudio.com/docs/configure/command-line#_opening-vs-code-with-urls)) | `editor = "vscode://file/{path}:{line}"` |
+| GitHub ([its links](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-a-permanent-link-to-a-code-snippet)) | `editor = "https://github.com/<owner>/<repository>/blob/<commit>/{file}#L{line}"` |
+
+`{path}` is the full path on your computer, so the links to an editor work only there. `{file}` is the path inside the repository. Make the page again after you change the code, or the lines no longer fit.
+
 `--vendor drivers` names folders with code of others. Their functions are looked up, but not reviewed.
 
 ## Which view a project starts with

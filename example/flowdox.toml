@@ -7,6 +7,8 @@ folders = ["example/shop/"]
 not_users = ["/run_all.py"]
 # optional: the Python whose installed libraries describe their own functions
 # python = "C:/path/to/project/.venv/Scripts/python.exe"
+# optional: a click on a box opens its line of code, here in VS Code. {file} instead of {path} is the path in the repository
+# editor = "vscode://file/{path}:{line}"
 # optional, C only: how --check compiles the files, as in your build. Without a -I, all folders with headers are used
 # c_options = ["-DWITH_LOG", "-Iinclude"]
 # gcc = "C:/path/to/arm-none-eabi-gcc.exe"

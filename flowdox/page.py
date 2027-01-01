@@ -4,6 +4,7 @@ Every arrow and box comes from the readers, this module only places them on the 
 """
 import html
 import json
+from urllib.parse import quote
 
 from .dataflow import dataflow_sheet
 from .flow import Box
@@ -31,7 +32,7 @@ svg .ttl{font:bold 13px Arial,sans-serif}.ln{fill:none;stroke:#333;stroke-width:
 .k-call .sh,.k-again .sh{fill:#cfe2f8}.k-again .sh{fill:#e9f1fb}.k-file .sh{fill:#cdeccd}.k-error .sh{fill:#f8c4c0}.k-jump .sh{fill:#fbe6d2}
 .k-class .sh{fill:#e3d4f3}.k-ref .sh{fill:#111}.k-ref text{fill:#fff}.k-users .sh{fill:#eee}.k-other .sh{fill:#fff}
 .k-script .sh{fill:#eef3f8}.k-last .sh{fill:#cfe2f8;stroke-width:2.4}.sh.gap{stroke-dasharray:6 4;stroke:#b36200;stroke-width:2}
-[data-go]{cursor:pointer}[data-go]:hover .sh{stroke:#1a4f8b;stroke-width:2.4}.fn{fill:#1a4f8b;text-decoration:underline dotted;cursor:pointer}
+[data-go],[data-src] [data-l]:not([data-l=""]){cursor:pointer}[data-go]:hover .sh{stroke:#1a4f8b;stroke-width:2.4}.fn{fill:#1a4f8b;text-decoration:underline dotted;cursor:pointer}
 .k-ref .fn{fill:#fff}#tip{position:fixed;display:none;max-width:560px;background:#1f2933;color:#fff;padding:8px 11px;border-radius:5px;font-size:13px;line-height:1.4;pointer-events:none;z-index:9;box-shadow:0 2px 8px #0006}
 #tip i{display:block;color:#b8c4d0;font-style:normal;font-size:11.5px;margin-top:3px}.legend{display:flex;flex-wrap:wrap;gap:4px}.up{stroke:#c0392b;stroke-width:1.8}
 svg.fit{width:100%;height:auto}.band{fill:#f4f5f7}.tool{fill:#fbf6ea}.dot{fill:#333}
@@ -54,7 +55,7 @@ $('.flow',svg).forEach(x=>x.classList.toggle('lit',x.dataset.r.split(' ').some(i
 document.addEventListener('mousemove',e=>{const at=q=>e.target.closest&&e.target.closest(q),k=at('[data-k]'),t=k&&TIPS[k.dataset.k],r=at('[data-r]'),l=(at('[data-l]')||{dataset:{}}).dataset.l,id=(t?k.dataset.k:'')+'|'+l;
 light(r);if(!t&&!l){box.style.display='none';return}
 if(box.dataset.k!==id){box.dataset.k=id;box.innerHTML='<b></b><div></div><i></i><i></i><div></div>';
-if(l)box.children[3].textContent=(l.includes(' ')?'lines ':'line ')+l.split(' ').join(', ')+' in the code';
+if(l)box.children[3].textContent=(l.includes(' ')?'lines ':'line ')+l.split(' ').join(', ')+' in the code'+(!at('[data-src]')?'':t&&t[3]||at('[data-go]')?', Ctrl+click to open':', click to open');
 if(t){box.children[0].textContent=t[0];box.children[1].textContent=t[1];
 box.children[2].textContent=t[2]==='library'?'from the library itself'+(t[3]?', click for the online documentation':''):(t[2]&&'['+t[2]+']')+(t[3]?' click to open':'');
 for(const [head,rows] of t[4]||[]){const add=(to,tag,x)=>{const n=document.createElement(tag);n.textContent=x;to.append(n);return n},part=box.children[4];
@@ -63,7 +64,9 @@ add(part,'h5',head);rows.forEach(([name,text,items])=>{const p=add(part,'p','');
 box.style.display='block';box.style.left=Math.min(e.clientX+14,innerWidth-box.offsetWidth-8)+'px';
 box.style.top=Math.max(4,e.clientY+18+box.offsetHeight>innerHeight?e.clientY-box.offsetHeight-10:e.clientY+18)+'px'});
 document.addEventListener('click',e=>{const f=e.target.closest('.fn'),g=e.target.closest('[data-go]'),t=f&&TIPS[f.dataset.k];
-const go=t&&t[3]||g&&g.dataset.go;if(!go)return;box.style.display='none';
+const go=t&&t[3]||g&&g.dataset.go,c=e.target.closest('[data-l]'),s=e.target.closest('[data-src]');
+if(c&&s&&c.dataset.l&&(!go||e.ctrlKey||e.metaKey)){const u=s.dataset.src.replace('{line}',c.dataset.l.split(' ')[0]);
+if(u.startsWith('http'))window.open(u,'_blank','noopener');else location.href=u;return}if(!go)return;box.style.display='none';
 if(go.startsWith('http'))window.open(go,'_blank','noopener');else if(go.startsWith('#'))location.hash=go;
 else e.target.closest('section').querySelector(`svg.sheet[data-n="${go.slice(6)}"]`).scrollIntoView({behavior:'smooth'})});
 """
@@ -90,6 +93,17 @@ def checked(p, rel, q) -> str:
     return f'<p class="s1">Not verified, visual inspection required: compare this drawing with the code ({esc(why)}).</p>'
 
 
+def source_link(p, rel, line="{line}") -> str:
+    """Link to a line of the code, as the setting editor says. Empty without the setting."""
+    web = lambda x: quote(str(x).replace("\\", "/"), safe="/:")
+    return p.editor.replace("{path}", web(p.root / rel)).replace("{file}", web(rel)).replace("{line}", str(line))
+
+
+def line_link(p, rel, line) -> str:
+    """Write a line number, as a link when the setting editor is there."""
+    return f'<a href="{esc(source_link(p, rel, line))}">{line}</a>' if p.editor else str(line)
+
+
 def legend() -> str:
     """Draw one example of every shape."""
     out = ""
@@ -109,9 +123,10 @@ def build(p: Project, only=()) -> str:
     ends, tools = p.ends()
     nav, out = [], []
 
-    def section(key, head, sheets):
-        """Add one view to the page."""
-        out.append(f'<section id="{esc(key)}">{head}<div class="wrap">{"".join(sheets)}</div></section>')
+    def section(key, head, sheets, src=""):
+        """Add one view to the page. src: link to the code of its boxes, with {line} left open."""
+        src = f' data-src="{esc(src)}"' if src else ""
+        out.append(f'<section id="{esc(key)}"{src}>{head}<div class="wrap">{"".join(sheets)}</div></section>')
 
     d, hover = p.dataflow, {}
     how = "Dot: the line splits. Hover a line to see what it carries, click a box to open it."
@@ -148,11 +163,11 @@ def build(p: Project, only=()) -> str:
             t, s = p.line(rel, q)
             is_class, args = n.is_class, n.args
             cell = f"<code>{'class ' * is_class}<b>{esc(q)}</b>{esc(args)}</code>"
-            trs.append(f'<tr><td>{cell if is_class else f"<a href={chr(34)}{esc(p.link(rel, q))}{chr(34)}>{cell}</a>"}</td><td>{n.line}</td><td>{esc(t)} {badge(s)}</td></tr>')
+            trs.append(f'<tr><td>{cell if is_class else f"<a href={chr(34)}{esc(p.link(rel, q))}{chr(34)}>{cell}</a>"}</td><td>{line_link(p, rel, n.line)}</td><td>{esc(t)} {badge(s)}</td></tr>')
             if not is_class:
                 nav.append(f'<a class="f" href="{esc(p.link(rel, q))}">{esc(q)}</a>')
-                section(p.link(rel, q)[1:], f'<h1>{esc(q)}</h1><p class="noprint"><a href="{p.link(rel)}">{esc(name)}</a>, line {n.line}. <span class="dim">Hover a box for its lines in the code, an underlined name for its purpose. Click to open it.</span></p>{warn(p, rel, q)}{checked(p, rel, q)}{legend()}',
-                        function_sheets(p.flow(rel, q), f"{name}   {q}()"))
+                section(p.link(rel, q)[1:], f'<h1>{esc(q)}</h1><p class="noprint"><a href="{p.link(rel)}">{esc(name)}</a>, line {line_link(p, rel, n.line)}. <span class="dim">Hover a box for its lines in the code, an underlined name for its purpose. Click to open it.</span></p>{warn(p, rel, q)}{checked(p, rel, q)}{legend()}',
+                        function_sheets(p.flow(rel, q), f"{name}   {q}()"), source_link(p, rel))
         head = f'<h1>{esc(name)}</h1><div class="dim">{esc(str(p.root / rel))}</div><p>{esc(text)} {badge(state)}</p>' \
                f'<table><tr><th>Function</th><th>Line</th><th>Purpose</th></tr>{"".join(trs)}</table>' \
                '<p class="dim noprint">The caller is above, what it calls is below. Blue: this script. White: another script. Grey: who uses it. ' \

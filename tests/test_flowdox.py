@@ -221,6 +221,18 @@ def test_page(project):
     assert page == build(project)
     assert '"math.floor": ["math.floor()"' in page and "math.html" in page
     assert '"example/shop/prices.py::price"' in page
+    assert "data-src=" not in page
+
+
+def test_editor_links(project):
+    """With the setting editor, every drawing of a function knows where its lines are, and line numbers are links."""
+    project.editor = "vscode://file/{path}:{line}"
+    line, where = project.functions("example/shop/prices.py")["total"].line, (project.root / "example/shop/prices.py").as_posix().replace(" ", "%20")
+    page = build(project)
+    assert f'data-src="vscode://file/{where}:{{line}}"' in page
+    assert f'<a href="vscode://file/{where}:{line}">{line}</a>' in page
+    project.editor = "https://code.test/{file}#L{line}"
+    assert f'href="https://code.test/example/shop/prices.py#L{line}"' in build(project)
 
 
 def test_fold_keeps_text():
